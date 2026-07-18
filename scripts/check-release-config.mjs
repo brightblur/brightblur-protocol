@@ -117,7 +117,12 @@ assert.doesNotMatch(implementation, /WebKit|WKWebView/);
 const publishWorkflow = readFileSync(resolve(root, '.github/workflows/publish.yml'), 'utf8');
 assert.match(publishWorkflow, /id-token: write/);
 assert.match(publishWorkflow, /tags:/);
-assert.match(publishWorkflow, /npm publish/);
+assert.match(publishWorkflow, /scripts\/publish-packages\.sh/);
+
+const publishScript = readFileSync(resolve(root, 'scripts/publish-packages.sh'), 'utf8');
+assert.match(publishScript, /npm view/);
+assert.match(publishScript, /npm publish/);
+assert.match(publishScript, /--tag next/);
 
 const siteHome = readFileSync(resolve(root, 'apps/bbp-preview/index.html'), 'utf8');
 const siteDemo = readFileSync(resolve(root, 'apps/bbp-preview/demo/index.html'), 'utf8');
