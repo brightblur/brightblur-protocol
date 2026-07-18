@@ -375,17 +375,26 @@ export class BbpViewerElement extends HTMLElement {
 		this.emptyMessage = shadow.querySelector<HTMLParagraphElement>('.empty')!;
 		this.statusNode = shadow.querySelector<HTMLParagraphElement>('.status')!;
 		this.comparisonRange.addEventListener('input', () => {
-			const percentage = Number(this.comparisonRange.value);
-			this.style.setProperty('--bbp-reveal-position', `${percentage}%`);
-			this.comparisonRange.setAttribute('aria-valuetext', `${percentage}% decrypted`);
+			this.setComparisonPosition(Number(this.comparisonRange.value));
 		});
 	}
 
 	connectedCallback(): void {
+		const configuredPosition = Number.parseFloat(
+			getComputedStyle(this).getPropertyValue('--bbp-reveal-position')
+		);
+		if (Number.isFinite(configuredPosition)) this.setComparisonPosition(configuredPosition);
 		this.unsubscribeSharedPrivateKeys ??= subscribeToBbpViewerPrivateKeys(() => {
 			if (this.privateKeysOrigin === 'shared') this.requestRender();
 		});
 		this.requestRender();
+	}
+
+	private setComparisonPosition(percentage: number): void {
+		const boundedPercentage = Math.min(100, Math.max(0, percentage));
+		this.comparisonRange.value = String(boundedPercentage);
+		this.style.setProperty('--bbp-reveal-position', `${boundedPercentage}%`);
+		this.comparisonRange.setAttribute('aria-valuetext', `${boundedPercentage}% decrypted`);
 	}
 
 	disconnectedCallback(): void {
