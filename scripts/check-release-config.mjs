@@ -79,6 +79,12 @@ try {
 const rootPackage = readJson('package.json');
 assert.ok(rootPackage.scripts['build:packages'], 'root package must build public packages');
 assert.ok(rootPackage.scripts['build:site'], 'root package must expose a Pages build');
+assert.equal(
+	rootPackage.scripts['build:pages'],
+	'sh scripts/build-pages.sh',
+	'root package must expose the Cloudflare Pages build entrypoint'
+);
+assert.ok(existsSync(resolve(root, 'scripts/build-pages.sh')), 'Cloudflare Pages build script is missing');
 assert.ok(rootPackage.scripts['test:release'], 'root package must expose the release smoke test');
 
 const pagesConfig = readFileSync(resolve(root, 'wrangler.jsonc'), 'utf8');
