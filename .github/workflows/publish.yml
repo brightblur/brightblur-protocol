@@ -33,11 +33,5 @@ jobs:
       - run: pnpm --filter @brightblur/bbp pack --pack-destination "$RUNNER_TEMP/bbp-packages"
       - run: pnpm --filter @brightblur/bbp-compositor pack --pack-destination "$RUNNER_TEMP/bbp-packages"
       - run: pnpm --filter @brightblur/bbp-viewer pack --pack-destination "$RUNNER_TEMP/bbp-packages"
-      - name: Publish crypto package
-        run: npm publish "$RUNNER_TEMP/bbp-packages"/brightblur-crypto-*.tgz --access public
-      - name: Publish BBP package
-        run: npm publish "$RUNNER_TEMP/bbp-packages"/brightblur-bbp-*.tgz --access public
-      - name: Publish compositor package
-        run: npm publish "$RUNNER_TEMP/bbp-packages"/brightblur-bbp-compositor-*.tgz --access public
-      - name: Publish viewer package
-        run: npm publish "$RUNNER_TEMP/bbp-packages"/brightblur-bbp-viewer-*.tgz --access public
+      - name: Publish packages
+        run: sh scripts/publish-packages.sh "$RUNNER_TEMP/bbp-packages"

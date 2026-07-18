@@ -26,31 +26,34 @@ pnpm --filter @brightblur/bbp-compositor pack --pack-destination /tmp/bbp-packag
 pnpm --filter @brightblur/bbp-viewer pack --pack-destination /tmp/bbp-packages
 ```
 
-Publish from a tagged GitHub Actions release using npm Trusted Publishing. The
-packages use `publishConfig.access = public`; the npm organisation and trusted
-publisher must be configured for each package before the first publish. Use
-these GitHub Actions trusted-publisher values:
+Publish tagged releases through GitHub Actions using npm Trusted Publishing.
+The packages use `publishConfig.access = public`. After the one-time authenticated
+bootstrap publication creates the packages, configure these GitHub Actions
+trusted-publisher values for each package:
 
 - Organisation: `brightblur`
 - Repository: `brightblur-protocol`
 - Workflow filename: `publish.yml`
 - Allowed action: `npm publish`
 
+Prereleases are published under the npm `next` dist-tag. The publication script
+checks each package version before publishing, so a partially completed release
+can be retried without attempting to overwrite packages that reached npm.
+
 The first-release order is:
 
-1. Create the `brightblur` npm organisation, if it does not already exist, and
-   configure the trusted publisher for all four packages.
-2. Push `main` to GitHub and confirm the repository is connected to Pages.
-3. Attach `protocol.brightblur.app` to the Pages project.
-4. Push the matching release tag. The tag starts the publish workflow:
+1. Create the `brightblur` npm organisation, if it does not already exist.
+2. Pack and publish the first versions with an authenticated organisation owner.
+3. Configure the trusted publisher for all four packages.
+4. Push `main` and the matching release tag. The tag starts the publish workflow:
 
 ```sh
 git push -u origin main
 git push origin v0.1.0-alpha.1
 ```
 
-Do not push the release tag before npm Trusted Publishing is configured: a
-`v*` tag intentionally invokes `publish.yml`.
+For later releases, do not push the release tag before npm Trusted Publishing is
+configured: a `v*` tag intentionally invokes `publish.yml`.
 
 ## Cloudflare Pages
 
@@ -69,10 +72,9 @@ project. `build:pages` pins the Rust toolchain and installs a checksum-verified
 `wasm-pack` binary before building the packages and static site.
 
 If Cloudflare presents a **Deploy command** field, the project is using Workers
-Builds rather than the classic Pages Git flow. Set it to `pnpm deploy:pages`;
-the repository command explicitly uploads the built directory to the
-`brightblur-protocol` Pages project. Do not leave the default
-`npx wrangler deploy`, which attempts to detect a Worker at the workspace root.
+Builds rather than Pages Git integration. Create a Pages project instead; Pages
+uploads the configured build output automatically and does not require a deploy
+command.
 
 For an exceptional manual deployment, build and upload the output directly:
 
