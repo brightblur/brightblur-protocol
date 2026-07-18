@@ -85,6 +85,12 @@ assert.equal(
 	'root package must expose the Cloudflare Pages build entrypoint'
 );
 assert.ok(existsSync(resolve(root, 'scripts/build-pages.sh')), 'Cloudflare Pages build script is missing');
+assert.equal(
+	rootPackage.scripts['deploy:pages'],
+	'wrangler pages deploy apps/bbp-preview/dist --project-name brightblur-protocol',
+	'root package must expose an explicit Cloudflare Pages deploy entrypoint'
+);
+assert.match(rootPackage.devDependencies?.wrangler ?? '', /^4\./, 'Wrangler v4 must be pinned in the workspace');
 assert.ok(rootPackage.scripts['test:release'], 'root package must expose the release smoke test');
 
 const pagesConfig = readFileSync(resolve(root, 'wrangler.jsonc'), 'utf8');
