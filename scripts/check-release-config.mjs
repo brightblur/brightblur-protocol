@@ -129,6 +129,10 @@ const publishWorkflow = readFileSync(resolve(root, '.github/workflows/publish.ym
 assert.match(publishWorkflow, /id-token: write/);
 assert.match(publishWorkflow, /tags:/);
 assert.match(publishWorkflow, /scripts\/publish-packages\.sh/);
+assert.match(publishWorkflow, /actions\/checkout@v7/);
+assert.match(publishWorkflow, /actions\/setup-node@v7/);
+assert.match(publishWorkflow, /pnpm\/action-setup@v6/);
+assert.doesNotMatch(publishWorkflow, /package-manager-cache/);
 
 const publishScript = readFileSync(resolve(root, 'scripts/publish-packages.sh'), 'utf8');
 assert.match(publishScript, /npm view/);
