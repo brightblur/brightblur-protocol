@@ -13,6 +13,7 @@
 		"build:packages": "pnpm build:wasm && pnpm --filter @brightblur/crypto build && pnpm --filter @brightblur/bbp build && pnpm --filter @brightblur/bbp-compositor build && pnpm --filter @brightblur/bbp-viewer build",
 		"build:site": "pnpm build:packages && pnpm --filter @brightblur/bbp-preview build",
 		"build:pages": "sh scripts/build-pages.sh",
+		"deploy:pages": "wrangler pages deploy apps/bbp-preview/dist --project-name brightblur-protocol",
 		"build": "pnpm build:site",
 		"check": "pnpm build:packages && pnpm --filter @brightblur/bbp check && pnpm --filter @brightblur/bbp-compositor check && pnpm --filter @brightblur/bbp-viewer check && pnpm --filter @brightblur/crypto check && pnpm --filter @brightblur/bbp-preview check",
 		"test": "pnpm --filter @brightblur/bbp test && pnpm --filter @brightblur/bbp-compositor test && pnpm --filter @brightblur/crypto test && pnpm --filter @brightblur/bbp-viewer test",
@@ -23,5 +24,8 @@
 		"test:macos": "swift test --package-path apps/bbp-preview-macos --filter NativePreviewTests",
 		"verify": "pnpm check && pnpm test && pnpm build && pnpm test:release"
 	},
-	"packageManager": "pnpm@10.33.0"
+	"packageManager": "pnpm@10.33.0",
+	"devDependencies": {
+		"wrangler": "4.112.0"
+	}
 }

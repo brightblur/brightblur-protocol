@@ -68,17 +68,23 @@ Connect the GitHub repository `brightblur/brightblur-protocol` when creating the
 project. `build:pages` pins the Rust toolchain and installs a checksum-verified
 `wasm-pack` binary before building the packages and static site.
 
+If Cloudflare presents a **Deploy command** field, the project is using Workers
+Builds rather than the classic Pages Git flow. Set it to `pnpm deploy:pages`;
+the repository command explicitly uploads the built directory to the
+`brightblur-protocol` Pages project. Do not leave the default
+`npx wrangler deploy`, which attempts to detect a Worker at the workspace root.
+
 For an exceptional manual deployment, build and upload the output directly:
 
 ```sh
-pnpm dlx wrangler pages deploy apps/bbp-preview/dist --project-name brightblur-protocol --branch main
+pnpm deploy:pages -- --branch main
 ```
 
 Add `protocol.brightblur.app` under **Custom domains**. The hostname should be
 attached to this Pages project, not to a separate Worker route.
 
 The repository also contains `wrangler.jsonc`, so the built site can be tested
-locally with `pnpm dlx wrangler pages dev apps/bbp-preview/dist` after building.
+locally with `pnpm exec wrangler pages dev apps/bbp-preview/dist` after building.
 
 ## Native implementation
 
