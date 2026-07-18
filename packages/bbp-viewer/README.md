@@ -5,8 +5,10 @@ Framework-neutral `<bbp-viewer>` custom element for rendering BBP images.
 ## Install
 
 ```sh
-npm install @brightblur/bbp-viewer
+npm install @brightblur/bbp-viewer@next
 ```
+
+The current public release is an alpha published under the `next` tag.
 
 ## Sources
 

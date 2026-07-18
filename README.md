@@ -10,6 +10,28 @@ This repository contains the draft format, its TypeScript reference
 implementation, a framework-neutral web component, a static landing/reference
 app, and a native macOS preview shell.
 
+## Install from npm
+
+The current public release is an alpha, published under the `next` tag. For the
+complete browser viewer:
+
+```sh
+npm install @brightblur/bbp-viewer@next
+```
+
+The viewer installs the BBP decoder, compositor, and Rust/WASM cryptographic
+core as dependencies. Applications that provide their own interface can install
+the lower-level packages directly:
+
+```sh
+npm install @brightblur/bbp@next
+npm install @brightblur/bbp-compositor@next
+npm install @brightblur/crypto@next
+```
+
+See the [web component guide](https://protocol.brightblur.app/web-component/)
+for image sources, private keys, events, and framework examples.
+
 ## Run the reference site
 
 Requirements: Node.js 22+ and pnpm 10.

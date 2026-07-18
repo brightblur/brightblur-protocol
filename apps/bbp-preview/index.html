@@ -69,7 +69,14 @@
 				</div>
 			</section>
 
-			<section class="section muted">
+			<section id="install" class="section muted">
+				<div class="container">
+					<div class="section-head"><div><p class="eyebrow">Install</p><h2>Use the browser viewer</h2><p>The current public release is an alpha. The viewer includes the decoder, compositor, and Rust/WASM cryptographic core.</p></div><a class="button secondary" href="/web-component/">Integration guide</a></div>
+					<div class="card"><pre class="install-command"><code>npm install @brightblur/bbp-viewer@next</code></pre><p>Import the package once, then use <code>&lt;bbp-viewer&gt;</code> with a URL, file, blob, or byte buffer.</p></div>
+				</div>
+			</section>
+
+			<section class="section">
 				<div class="container">
 					<div class="section-head"><div><p class="eyebrow">Carrier support</p><h2>Supported image formats</h2><p>Carriers are detected from their bytes, not their filenames. The browser demo exports JPEG, WebP, and PNG. The reference library also reads and writes HEIF.</p></div><a class="button secondary" href="/spec/#carriers">Carrier details</a></div>
 					<div class="grid-4"><article class="card"><h3>JPEG</h3><p>Framed APP11 segments.</p><span class="status">Read · write · web export</span></article><article class="card"><h3>WebP</h3><p>Ancillary RIFF JUMB chunk.</p><span class="status">Read · write · web export</span></article><article class="card"><h3>PNG</h3><p>Private ancillary bBPj chunk.</p><span class="status">Read · write · web export</span></article><article class="card"><h3>HEIF</h3><p>Top-level ISO BMFF UUID box.</p><span class="status">Read · write · web read</span></article></div>

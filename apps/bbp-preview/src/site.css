@@ -135,6 +135,16 @@ pre {
 	background: var(--paper2);
 	-webkit-overflow-scrolling: touch;
 }
+
+pre.install-command {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+pre.install-command code {
+	min-width: 0;
+	white-space: inherit;
+	overflow-wrap: anywhere !important;
+}
 pre code { display: block; min-width: max-content; overflow-wrap: normal !important; color: var(--ink); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace !important; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 12px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }

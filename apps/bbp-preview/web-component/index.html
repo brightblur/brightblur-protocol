@@ -28,11 +28,11 @@
 					<nav class="toc" aria-label="On this page"><strong>On this page</strong><a href="#install">Install</a><a href="#source">Image sources</a><a href="#keys">Private keys</a><a href="#shared">Shared keyring</a><a href="#attributes">Attributes</a><a href="#events">Events</a><a href="#frameworks">Frameworks</a><a href="#adapter">Carrier adapters</a><a href="#native">Native Swift</a><a href="#security">Security</a></nav>
 
 					<article class="prose">
-						<section id="install"><p class="eyebrow">01 / start</p><h2>Install and register</h2><pre><code>npm install @brightblur/bbp-viewer</code></pre><pre><code>&lt;script type="module"&gt;
+						<section id="install"><p class="eyebrow">01 / start</p><h2>Install and register</h2><p>The current public release is an alpha. Install it from the <code>next</code> channel:</p><pre class="install-command"><code>npm install @brightblur/bbp-viewer@next</code></pre><pre><code>&lt;script type="module"&gt;
   import '@brightblur/bbp-viewer';
 &lt;/script&gt;
 
-&lt;bbp-viewer src="/photos/example.bbp.jpg"&gt;&lt;/bbp-viewer&gt;</code></pre><p>Importing the package registers <code>&lt;bbp-viewer&gt;</code>. The element works in plain HTML and in frameworks that support custom elements.</p></section>
+&lt;bbp-viewer src="/photos/example.bbp.jpg"&gt;&lt;/bbp-viewer&gt;</code></pre><p>Importing the package registers <code>&lt;bbp-viewer&gt;</code>. The element works in plain HTML and in frameworks that support custom elements. <a href="https://www.npmjs.com/package/@brightblur/bbp-viewer" target="_blank" rel="noreferrer">View the package on npm ↗</a></p></section>
 
 						<section id="source"><p class="eyebrow">02 / files and URLs</p><h2>Image sources</h2><p>The <code>src</code> attribute accepts a URL string. Remote resources such as S3 or R2 must allow the site's origin through CORS.</p><pre><code>&lt;bbp-viewer
   src="https://images.example.com/example.bbp.jpg"&gt;

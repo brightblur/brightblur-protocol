@@ -4,8 +4,10 @@ Deterministic, DOM-free RGBA composition for BBP regions and intersections.
 It contains no image codecs, cryptography, key handling, canvas code, or UI.
 
 ```sh
-npm install @brightblur/bbp-compositor
+npm install @brightblur/bbp-compositor@next
 ```
+
+The current public release is an alpha published under the `next` tag.
 
 ```ts
 import { compositeBbpImage } from '@brightblur/bbp-compositor';
