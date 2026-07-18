@@ -1,0 +1,62 @@
+import AppKit
+import XCTest
+
+@testable import BBPPreviewMacOS
+
+@MainActor
+final class NativePreviewTests: XCTestCase {
+	private let phraseA = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+	private let phraseB = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+	private let phraseC = "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
+
+	func testNativeMnemonicDerivationMatchesRustVector() {
+		let seed = NativeCrypto.deriveMasterSeed(from: phraseA)
+		XCTAssertEqual(seed?.count, 96)
+		XCTAssertEqual(
+			seed.map { $0.map { String(format: "%02x", $0) }.joined() },
+			"bfb10f6e25a8f10b85e90e25d77bb9d057f62894667a2d44dd2ca66affd1c3c380a6cced2e13e56122985171794be4326b0593621221705c8c02a4be7401264ed6ab85b75736ab59adbfcc82cef58492b4b7ed8918a7b4e5141aa596036c3abb"
+		)
+		XCTAssertEqual(NativeCrypto.privateKey(fromMnemonic: phraseA)?.count, 32)
+	}
+
+	func testNativeIntersectionCombinesEveryShare() throws {
+		let shares = [
+			Data(repeating: 0x0f, count: 32),
+			Data(repeating: 0x33, count: 32),
+			Data(repeating: 0x55, count: 32)
+		]
+		let combined = try XCTUnwrap(NativeCrypto.combineIntersectionShares(shares))
+		XCTAssertEqual(combined, Data(repeating: 0x69, count: 32))
+		XCTAssertNil(NativeCrypto.combineIntersectionShares([shares[0]]))
+	}
+
+	func testFixtureStaysMaskedUntilNativeKeysAreLoaded() throws {
+		let fixtureURL = try XCTUnwrap(Bundle.module.url(
+			forResource: "native-fixture",
+			withExtension: "jpg",
+			subdirectory: "Fixtures"
+		))
+		let model = PreviewModel()
+
+		model.load(fixtureURL)
+		XCTAssertEqual(model.state.entityCount, 3)
+		XCTAssertEqual(model.state.entities.filter { $0.kind == "region" }.count, 2)
+		XCTAssertEqual(model.state.entities.filter { $0.kind == "intersection" }.count, 1)
+		XCTAssertEqual(model.state.openedEntities, 0)
+		XCTAssertNotNil(model.baseImage)
+
+		model.recoveryPhrase = phraseA
+		model.useRecoveryPhrase()
+		XCTAssertNil(model.recoveryPhraseError)
+		XCTAssertEqual(model.state.openedEntities, 1)
+
+		model.recoveryPhrase = phraseB
+		model.useRecoveryPhrase()
+		XCTAssertEqual(model.state.openedEntities, 2)
+
+		model.recoveryPhrase = phraseC
+		model.useRecoveryPhrase()
+		XCTAssertEqual(model.state.openedEntities, 3)
+		XCTAssertTrue(model.privateKeys.allSatisfy(\.isDerived))
+	}
+}

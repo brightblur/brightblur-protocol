@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="description" content="BBP is an open format for storing encrypted regions in JPEG, WebP, PNG, and HEIF images." />
+		<link rel="canonical" href="https://protocol.brightblur.app/" />
+		<link rel="stylesheet" href="/src/site.css" />
+		<meta property="og:title" content="BrightBlur Protocol · encrypted image regions" />
+		<meta property="og:description" content="An open format for storing encrypted regions in standard image files." />
+		<meta property="og:url" content="https://protocol.brightblur.app/" />
+		<meta property="og:type" content="website" />
+		<title>BrightBlur Protocol · encrypted image regions</title>
+	</head>
+	<body>
+		<header class="site-header">
+			<a class="brand" href="/" aria-label="BrightBlur Protocol home">
+				<svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" /><circle cx="64" cy="64" r="24" fill="currentColor" /></svg>
+				<span>BrightBlur Protocol</span>
+			</a>
+			<nav aria-label="Primary navigation">
+				<a href="/demo/">Demo</a>
+				<a href="/spec/">Specification</a>
+				<a href="/web-component/">Web component</a>
+				<a href="https://github.com/brightblur/brightblur-protocol" target="_blank" rel="noreferrer">GitHub ↗</a>
+			</nav>
+			<span class="header-version">BBP v1 · draft</span>
+		</header>
+
+		<main>
+			<section class="page-hero home container" aria-labelledby="hero-title">
+				<div>
+					<p class="eyebrow">Open image format · BBP v1</p>
+					<h1 id="hero-title">Encrypted regions in a standard image file.</h1>
+					<p class="lede">An ordinary viewer shows the safe base. A BBP viewer reveals each protected region when it has the required private keys.</p>
+					<div class="actions"><a class="button" href="/demo/">Try the demo</a><a class="button secondary" href="/spec/">Read the specification</a></div>
+				</div>
+				<div class="hero-window" aria-label="A BBP safe-base image with protected regions A and B and their intersection">
+					<div class="hero-window-inner">
+						<div class="window-bar"><span>protected-regions.bbp.jpg</span><span>safe base</span></div>
+						<div class="hero-art">
+							<img class="hero-image" src="/demo/A-B-2.jpg" alt="A woman and child reading together with two protected regions" width="3840" height="2160" />
+							<button class="hero-mask one" type="button" data-region="A" aria-label="Reveal region A"></button>
+							<button class="hero-mask two" type="button" data-region="B" aria-label="Reveal region B"></button>
+							<button class="hero-intersection" type="button" aria-label="Reveal the intersection of regions A and B"></button>
+							<img class="hero-intersection-reveal" src="/demo/A-B-2.jpg" alt="" aria-hidden="true" width="3840" height="2160" />
+						</div>
+						<div class="window-caption"><span>Ordinary image outside</span><span>Intersection A ∩ B · both keys</span></div>
+					</div>
+				</div>
+			</section>
+
+			<section class="section muted">
+				<div class="container grid-3">
+					<article class="card"><span class="kicker">01 / safe base</span><h3>Ordinary image fallback</h3><p>Viewers without BBP support display the safe base. The producer decides how protected pixels are obscured.</p></article>
+					<article class="card"><span class="kicker">02 / access</span><h3>Encrypted regions</h3><p>Each region has its own recipient wraps. An intersection opens only when all participating keys are available.</p></article>
+					<article class="card"><span class="kicker">03 / carriers</span><h3>Standard image files</h3><p>The same JUMBF payload can be embedded in JPEG, WebP, PNG, or HEIF without a special file extension.</p></article>
+				</div>
+			</section>
+
+			<section class="section">
+				<div class="container">
+					<div class="section-head"><div><p class="eyebrow">Project resources</p><h2>Documentation and reference implementations</h2><p>Use the browser demo, read the format specification, or integrate the web component.</p></div><span class="tag">Open source · Apache-2.0</span></div>
+					<div class="grid-3">
+						<a class="card card-link" href="/demo/"><span class="kicker">Browser demo</span><h3>Encoder and viewer</h3><p>Create a BBP image, inspect its safe base, and open regions with test keys. Processing stays in the browser.</p><span class="status">No upload</span></a>
+						<a class="card card-link" href="/spec/"><span class="kicker">Format</span><h3>BBP v1 specification</h3><p>Container bindings, payload structure, intersections, cryptography, rendering, and conformance.</p><span class="status">Draft</span></a>
+						<a class="card card-link" href="/web-component/"><span class="kicker">Integration</span><h3>Web component</h3><p>Source types, private keys, events, framework use, and carrier adapters for <code>&lt;bbp-viewer&gt;</code>.</p><span class="status">Framework-neutral</span></a>
+					</div>
+				</div>
+			</section>
+
+			<section class="section muted">
+				<div class="container">
+					<div class="section-head"><div><p class="eyebrow">Carrier support</p><h2>Supported image formats</h2><p>Carriers are detected from their bytes, not their filenames. The browser demo exports JPEG, WebP, and PNG. The reference library also reads and writes HEIF.</p></div><a class="button secondary" href="/spec/#carriers">Carrier details</a></div>
+					<div class="grid-4"><article class="card"><h3>JPEG</h3><p>Framed APP11 segments.</p><span class="status">Read · write · web export</span></article><article class="card"><h3>WebP</h3><p>Ancillary RIFF JUMB chunk.</p><span class="status">Read · write · web export</span></article><article class="card"><h3>PNG</h3><p>Private ancillary bBPj chunk.</p><span class="status">Read · write · web export</span></article><article class="card"><h3>HEIF</h3><p>Top-level ISO BMFF UUID box.</p><span class="status">Read · write · web read</span></article></div>
+				</div>
+			</section>
+		</main>
+
+		<footer class="site-footer"><div class="container"><div class="footer-brand"><svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" /><circle cx="64" cy="64" r="24" fill="currentColor" /></svg><span>BrightBlur Protocol</span></div><p><a href="https://github.com/brightblur/brightblur-protocol" target="_blank" rel="noreferrer">GitHub ↗</a> · open format · Apache-2.0</p></div></footer>
+		<script type="module" src="/src/site.ts"></script>
+	</body>
+</html>

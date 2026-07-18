@@ -1,0 +1,365 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct PrivateKeyEntry: Identifiable {
+	let id = UUID()
+	var value = ""
+	var data: Data?
+
+	init(value: String = "", data: Data? = nil) {
+		self.value = value
+		self.data = data
+	}
+
+	var isDerived: Bool { data != nil }
+}
+
+enum NativePreviewKind {
+	case empty
+	case normal
+	case bbp
+	case error
+}
+
+struct NativePreviewState {
+	var kind: NativePreviewKind = .empty
+	var message = "Choose an image to begin."
+	var version: Int?
+	var openedEntities = 0
+	var entityCount = 0
+	var entities: [NativeBbpEntity] = []
+}
+
+@MainActor
+final class PreviewModel: ObservableObject {
+	@Published var fileName = ""
+	@Published private(set) var baseImage: NSImage?
+	@Published private(set) var previewImage: NSImage?
+	@Published var privateKeys: [PrivateKeyEntry] = []
+	@Published var recoveryPhrase = ""
+	@Published private(set) var recoveryPhraseError: String?
+	@Published private(set) var state = NativePreviewState()
+
+	var statusText: String {
+		switch state.kind {
+		case .empty: return state.message
+		case .normal: return "Plain image · no encrypted regions"
+		case .bbp:
+			let version = state.version.map { "BBP v\($0)" } ?? "BBP"
+			return "\(version) · \(state.openedEntities) of \(state.entityCount) entities open"
+		case .error: return state.message
+		}
+	}
+
+	var isError: Bool { state.kind == .error }
+
+	func openFile() {
+		let panel = NSOpenPanel()
+		panel.allowedContentTypes = [.image, UTType(filenameExtension: "bbp", conformingTo: .data)].compactMap { $0 }
+		panel.allowsMultipleSelection = false
+		panel.canChooseDirectories = false
+		guard panel.runModal() == .OK, let url = panel.url else { return }
+		load(url)
+	}
+
+	func load(_ url: URL) {
+		do {
+			let data = try Data(contentsOf: url)
+			guard let image = NSImage(data: data) else {
+				throw NativeBbpError.malformed("AppKit could not decode this image carrier.")
+			}
+			fileName = url.lastPathComponent
+			baseImage = image
+			previewImage = image
+			privateKeys = []
+			let inspection = try NativeBbpReader.inspect(data)
+			if inspection.isBbp {
+				state = NativePreviewState(
+					kind: .bbp,
+					message: "BBP metadata loaded natively.",
+					version: inspection.version,
+					openedEntities: 0,
+					entityCount: inspection.entities.count,
+					entities: inspection.entities
+				)
+			} else {
+				state = NativePreviewState(kind: .normal, message: "Plain image loaded natively.")
+			}
+			refreshKeys()
+		} catch {
+			baseImage = nil
+			previewImage = nil
+			state = NativePreviewState(kind: .error, message: error.localizedDescription)
+		}
+	}
+
+	func addKey() {
+		privateKeys.append(PrivateKeyEntry())
+		refreshKeys()
+	}
+
+	func useRecoveryPhrase() {
+		guard let privateKey = NativeCrypto.privateKey(fromMnemonic: recoveryPhrase) else {
+			recoveryPhraseError = "Could not derive a private key from that phrase."
+			return
+		}
+		privateKeys.append(PrivateKeyEntry(data: privateKey))
+		recoveryPhrase = ""
+		recoveryPhraseError = nil
+		refreshKeys()
+	}
+
+	func removeKey(_ id: UUID) {
+		privateKeys.removeAll { $0.id == id }
+		refreshKeys()
+	}
+
+	func refreshKeys() {
+		guard state.kind == .bbp else {
+			previewImage = baseImage
+			return
+		}
+		let keys = privateKeys.compactMap { $0.data ?? NativeCrypto.privateKey(from: $0.value) }
+		let openedBodies = state.entities.compactMap { entity -> NativeBbpBody? in
+			if entity.kind == "intersection" {
+				guard entity.wraps.count >= 2 else { return nil }
+				let shares = entity.wraps.compactMap { openWrap($0, keys: keys) }
+				guard shares.count == entity.wraps.count,
+					  let contentKey = NativeCrypto.combineIntersectionShares(shares),
+					  let plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey) else { return nil }
+				return try? NativeBbpReader.decodeBody(plaintext, kind: entity.kind, wrapCount: entity.wraps.count)
+			}
+			guard entity.kind == "region" else { return nil }
+			for wrap in entity.wraps {
+				guard let contentKey = openWrap(wrap, keys: keys),
+					  let plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey),
+					  let body = try? NativeBbpReader.decodeBody(
+						plaintext,
+						kind: entity.kind,
+						wrapCount: entity.wraps.count
+					  ) else { continue }
+				return body
+			}
+			return nil
+		}
+		state.openedEntities = openedBodies.count
+		previewImage = NativeImageCompositor.compose(base: baseImage, bodies: openedBodies)
+	}
+
+	private func openWrap(_ wrap: Data, keys: [Data]) -> Data? {
+		for key in keys {
+			if let contentKey = NativeCrypto.decryptWrap(wrap, privateKey: key) { return contentKey }
+		}
+		return nil
+	}
+
+}
+
+struct ContentView: View {
+	@StateObject private var model = PreviewModel()
+
+	var body: some View {
+		HSplitView {
+			mainPane
+			inspector
+		}
+		.frame(minWidth: 1100, minHeight: 720)
+		.background(Color(nsColor: .windowBackgroundColor))
+	}
+
+	private var mainPane: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			HStack(alignment: .top) {
+				VStack(alignment: .leading, spacing: 6) {
+					Text("BrightBlur Protocol · BBP v1")
+						.font(.system(size: 11, weight: .medium, design: .monospaced))
+						.foregroundStyle(.secondary)
+					Text("Preview")
+						.font(.system(size: 30, weight: .semibold))
+				}
+				Spacer()
+				Button("Open image…", action: model.openFile)
+					.buttonStyle(.borderedProminent)
+			}
+			.padding(.bottom, 20)
+
+			if !model.fileName.isEmpty {
+				Text(model.fileName)
+					.font(.system(size: 13, design: .monospaced))
+					.foregroundStyle(.secondary)
+					.padding(.bottom, 10)
+			}
+
+			NativeImagePreview(image: model.previewImage)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.background(Color(nsColor: .controlBackgroundColor))
+				.clipShape(RoundedRectangle(cornerRadius: 10))
+				.overlay {
+					RoundedRectangle(cornerRadius: 10)
+						.stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+				}
+
+			HStack(spacing: 8) {
+				Circle()
+					.fill(model.isError ? Color.red : Color.primary)
+					.frame(width: 6, height: 6)
+				Text(model.statusText)
+					.font(.system(size: 13))
+					.foregroundStyle(model.isError ? .red : .secondary)
+			}
+			.padding(.top, 14)
+		}
+		.padding(24)
+		.frame(minWidth: 700)
+	}
+
+	private var inspector: some View {
+		ScrollView {
+			VStack(alignment: .leading, spacing: 18) {
+				VStack(alignment: .leading, spacing: 6) {
+					Text("Inspector")
+						.font(.system(size: 20, weight: .semibold))
+					Text("Everything in this pane is native SwiftUI. Private keys remain in this Mac app.")
+						.font(.system(size: 13))
+						.foregroundStyle(.secondary)
+				}
+
+				VStack(alignment: .leading, spacing: 8) {
+					Text("Masked image")
+						.font(.system(size: 11, weight: .medium, design: .monospaced))
+						.foregroundStyle(.secondary)
+					NativeImagePreview(image: model.baseImage)
+						.frame(height: 170)
+						.background(Color(nsColor: .controlBackgroundColor))
+						.clipShape(RoundedRectangle(cornerRadius: 8))
+						.overlay {
+							RoundedRectangle(cornerRadius: 8)
+								.stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+						}
+				}
+
+				GroupBox {
+					VStack(alignment: .leading, spacing: 10) {
+						ForEach(model.privateKeys) { entry in
+							HStack(alignment: .top, spacing: 8) {
+								if entry.isDerived {
+									Label("Derived private key", systemImage: "key.fill")
+									.font(.system(size: 12, weight: .medium))
+									Spacer()
+									Text("loaded natively")
+									.font(.system(size: 11, design: .monospaced))
+									.foregroundStyle(.secondary)
+								} else {
+									TextField("32-byte private key · hex or base64", text: binding(for: entry))
+										.textFieldStyle(.roundedBorder)
+										.font(.system(size: 12, design: .monospaced))
+								}
+								Button {
+									model.removeKey(entry.id)
+								} label: {
+									Image(systemName: "minus.circle")
+								}
+								.buttonStyle(.plain)
+								.foregroundStyle(.secondary)
+							}
+						}
+						Button {
+							model.addKey()
+						} label: {
+							Label("Add private key", systemImage: "plus")
+						}
+						.buttonStyle(.bordered)
+						}
+					} label: {
+						Text("Private keys")
+				}
+
+				GroupBox {
+					VStack(alignment: .leading, spacing: 10) {
+						SecureField("12-word recovery phrase", text: $model.recoveryPhrase)
+							.textFieldStyle(.roundedBorder)
+						Button("Use in viewer", action: model.useRecoveryPhrase)
+							.buttonStyle(.bordered)
+							.disabled(model.recoveryPhrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+						Text("The phrase stays in this app. Only the derived private key is retained for this preview.")
+							.font(.system(size: 11))
+							.foregroundStyle(.secondary)
+						if let error = model.recoveryPhraseError {
+							Text(error)
+								.font(.system(size: 11))
+								.foregroundStyle(.red)
+						}
+					}
+				} label: {
+					Text("Recovery phrase")
+				}
+
+				GroupBox {
+					VStack(alignment: .leading, spacing: 12) {
+						Text("\(model.state.openedEntities) of \(model.state.entityCount) encrypted entities are open")
+							.font(.system(size: 13, weight: .medium))
+						if model.state.kind == .empty || model.state.kind == .normal {
+							Text(model.state.kind == .normal ? "This is a normal image; there is no BBP metadata." : "Open an image to inspect its BBP metadata.")
+								.font(.system(size: 13))
+								.foregroundStyle(.secondary)
+						} else if model.state.entities.isEmpty {
+							Text("No encrypted regions were found.")
+								.font(.system(size: 13))
+								.foregroundStyle(.secondary)
+						} else {
+							ForEach(model.state.entities) { entity in
+								VStack(alignment: .leading, spacing: 4) {
+									HStack {
+										Text(entity.kind.capitalized)
+											.font(.system(size: 13, weight: .medium))
+										Spacer()
+										Text("\(entity.wrapCount) key wraps")
+											.font(.system(size: 11, design: .monospaced))
+											.foregroundStyle(.secondary)
+									}
+									Text("Add the matching private key to reveal this region")
+										.font(.system(size: 11))
+										.foregroundStyle(.secondary)
+								}
+							}
+						}
+					}
+				} label: {
+					Text("Accessible metadata")
+				}
+			}
+			.padding(20)
+		}
+		.frame(width: 380)
+	}
+
+	private func binding(for entry: PrivateKeyEntry) -> Binding<String> {
+		Binding(
+			get: { model.privateKeys.first(where: { $0.id == entry.id })?.value ?? "" },
+			set: { value in
+				guard let index = model.privateKeys.firstIndex(where: { $0.id == entry.id }) else { return }
+				model.privateKeys[index].value = value
+				model.refreshKeys()
+			}
+		)
+	}
+}
+
+@main
+struct BBPPreviewMacOSApp: App {
+	init() {
+		NSApplication.shared.setActivationPolicy(.regular)
+		DispatchQueue.main.async {
+			NSApplication.shared.activate(ignoringOtherApps: true)
+		}
+	}
+
+	var body: some Scene {
+		WindowGroup {
+			ContentView()
+		}
+		.windowStyle(.titleBar)
+		.windowResizability(.contentSize)
+	}
+}

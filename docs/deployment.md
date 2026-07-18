@@ -1,0 +1,82 @@
+# Publishing and hosting
+
+## npm packages
+
+The public packages are:
+
+- `@brightblur/bbp`
+- `@brightblur/bbp-compositor`
+- `@brightblur/crypto`
+- `@brightblur/bbp-viewer`
+
+Build the Rust/WASM artefact and all four package bundles from the repository
+root:
+
+```sh
+pnpm build:packages
+pnpm test:release
+```
+
+Before the first public release, inspect each tarball:
+
+```sh
+pnpm --filter @brightblur/crypto pack --pack-destination /tmp/bbp-packages
+pnpm --filter @brightblur/bbp pack --pack-destination /tmp/bbp-packages
+pnpm --filter @brightblur/bbp-compositor pack --pack-destination /tmp/bbp-packages
+pnpm --filter @brightblur/bbp-viewer pack --pack-destination /tmp/bbp-packages
+```
+
+Publish from a tagged GitHub Actions release using npm Trusted Publishing. The
+packages use `publishConfig.access = public`; the npm organisation and trusted
+publisher must be configured for each package before the first publish. Use
+these GitHub Actions trusted-publisher values:
+
+- Organisation: `brightblur`
+- Repository: `brightblur-protocol`
+- Workflow filename: `publish.yml`
+- Allowed action: `npm publish`
+
+The first-release order is:
+
+1. Create the `brightblur` npm organisation, if it does not already exist, and
+   configure the trusted publisher for all four packages.
+2. Push `main` to GitHub and confirm the repository is connected to Pages.
+3. Attach `protocol.brightblur.app` to the Pages project.
+4. Push the matching release tag. The tag starts the publish workflow:
+
+```sh
+git push -u origin main
+git push origin v0.1.0-alpha.1
+```
+
+Do not push the release tag before npm Trusted Publishing is configured: a
+`v*` tag intentionally invokes `publish.yml`.
+
+## Cloudflare Pages
+
+The site is configured for the Cloudflare Pages project `brightblur-protocol`,
+which has already been created in the BrightBlur Cloudflare account:
+
+- Root directory: `/`
+- Build command: `pnpm build:site`
+- Build output directory: `apps/bbp-preview/dist`
+- Production branch: `main`
+
+For automatic Git deployments, connect the GitHub repository
+`brightblur/brightblur-protocol` to Pages. Otherwise, deploy the built output:
+
+```sh
+pnpm dlx wrangler pages deploy apps/bbp-preview/dist --project-name brightblur-protocol --branch main
+```
+
+Add `protocol.brightblur.app` under **Custom domains**. The hostname should be
+attached to this Pages project, not to a separate Worker route.
+
+The repository also contains `wrangler.jsonc`, so the built site can be tested
+locally with `pnpm dlx wrangler pages dev apps/bbp-preview/dist` after building.
+
+## Native implementation
+
+The native implementation lives in
+[`apps/bbp-preview-macos`](../apps/bbp-preview-macos/). It is a Swift Package
+and a native macOS preview application backed by the shared Rust crypto core.

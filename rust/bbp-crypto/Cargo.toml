@@ -1,0 +1,28 @@
+[package]
+name = "bbp-crypto"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Native and WebAssembly cryptographic core for the BrightBlur Protocol"
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+argon2 = "0.5"
+blake2 = "0.10"
+getrandom = { version = "0.4", features = ["wasm_js"] }
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+hkdf = "0.13"
+hmac = "0.13"
+hybrid-array = "0.4"
+sha2 = "0.11"
+wasm-bindgen = "0.2.117"
+x-wing = "=0.1.0"
+xsalsa20poly1305 = "0.9.1"
+zeroize = "1.8"
+
+[dev-dependencies]
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,26 @@
+{
+	"name": "brightblur-protocol",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"predev": "pnpm build:packages",
+		"dev": "pnpm --filter @brightblur/bbp-preview dev",
+		"build:wasm": "wasm-pack build rust/bbp-crypto --target web --out-dir ../../packages/crypto/wasm --release --no-pack",
+		"build:packages": "pnpm build:wasm && pnpm --filter @brightblur/crypto build && pnpm --filter @brightblur/bbp build && pnpm --filter @brightblur/bbp-compositor build && pnpm --filter @brightblur/bbp-viewer build",
+		"build:site": "pnpm build:packages && pnpm --filter @brightblur/bbp-preview build",
+		"build": "pnpm build:site",
+		"check": "pnpm build:packages && pnpm --filter @brightblur/bbp check && pnpm --filter @brightblur/bbp-compositor check && pnpm --filter @brightblur/bbp-viewer check && pnpm --filter @brightblur/crypto check && pnpm --filter @brightblur/bbp-preview check",
+		"test": "pnpm --filter @brightblur/bbp test && pnpm --filter @brightblur/bbp-compositor test && pnpm --filter @brightblur/crypto test && pnpm --filter @brightblur/bbp-viewer test",
+		"test:release": "node scripts/check-release-config.mjs",
+		"build:macos-web": "pnpm build:packages && pnpm --filter @brightblur/bbp-preview-macos-web build",
+		"build:macos": "pnpm build:macos-web && swift build --package-path apps/bbp-preview-macos",
+		"build:macos-app": "sh apps/bbp-preview-macos/build-app.sh",
+		"test:macos": "swift test --package-path apps/bbp-preview-macos --filter NativePreviewTests",
+		"verify": "pnpm check && pnpm test && pnpm build && pnpm test:release"
+	},
+	"packageManager": "pnpm@10.33.0"
+}

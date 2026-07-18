@@ -1,0 +1,187 @@
+import { combineKey, decrypt, decryptWithContentKey } from '@brightblur/crypto';
+import { cborDecode, type CborValue } from './cbor';
+import { extractBbpPayload, stripBbpPayload } from './container';
+import type {
+	BbpDecodeResult,
+	BoundingBox,
+	DecodedIntersection,
+	DecodedRegion,
+	EntityKind
+} from './types';
+import { BbpDecodeError, BbpStructureError } from './errors';
+
+function asMap(v: CborValue): { [k: string]: CborValue } {
+	if (typeof v !== 'object' || v === null || v instanceof Uint8Array || Array.isArray(v)) {
+		throw new BbpStructureError('expected a CBOR map');
+	}
+	return v;
+}
+function asArray(v: CborValue): CborValue[] {
+	if (!Array.isArray(v)) throw new BbpStructureError('expected a CBOR array');
+	return v;
+}
+function asBytes(v: CborValue): Uint8Array {
+	if (!(v instanceof Uint8Array)) throw new BbpStructureError('expected a CBOR byte string');
+	return v;
+}
+function asNumber(v: CborValue): number {
+	if (typeof v !== 'number' || !Number.isFinite(v))
+		throw new BbpStructureError('expected a finite CBOR number');
+	return v;
+}
+function asString(v: CborValue): string {
+	if (typeof v !== 'string') throw new BbpStructureError('expected a CBOR text string');
+	return v;
+}
+
+/** Decode the encrypted entity body; geometry never exists outside this plaintext. */
+export function decodeBody(bytes: Uint8Array): {
+	bbox: BoundingBox;
+	epoch: number;
+	pixels: Uint8Array;
+	landmarks?: Uint8Array;
+} {
+	const m = asMap(cborDecode(bytes));
+	const bb = asMap(m.bbox);
+	const bbox: BoundingBox = {
+		x: asNumber(bb.x),
+		y: asNumber(bb.y),
+		width: asNumber(bb.width),
+		height: asNumber(bb.height)
+	};
+	const result: { bbox: BoundingBox; epoch: number; pixels: Uint8Array; landmarks?: Uint8Array } = {
+		bbox,
+		epoch: asNumber(m.epoch),
+		pixels: asBytes(m.pixels)
+	};
+	if (m.landmarks !== undefined) result.landmarks = asBytes(m.landmarks);
+	return result;
+}
+
+function decodeIntersectionBody(
+	bytes: Uint8Array,
+	expectedArity: number
+): Omit<DecodedIntersection, 'kind'> {
+	const m = asMap(cborDecode(bytes));
+	const bb = asMap(m.bbox);
+	const epochs = asArray(m.epochs).map(asNumber);
+	if (epochs.length < 2 || epochs.length !== expectedArity) {
+		throw new BbpStructureError('intersection epoch count must match its wraps');
+	}
+	return {
+		bbox: {
+			x: asNumber(bb.x),
+			y: asNumber(bb.y),
+			width: asNumber(bb.width),
+			height: asNumber(bb.height)
+		},
+		epochs,
+		pixels: asBytes(m.pixels)
+	};
+}
+
+async function trialUnwrap(
+	wrap: Uint8Array,
+	keys: readonly Uint8Array[]
+): Promise<Uint8Array | null> {
+	for (const key of keys) {
+		try {
+			return await decrypt(wrap, key);
+		} catch {
+			// The AEAD tag is the only recipient test.
+		}
+	}
+	return null;
+}
+
+async function openRegion(
+	body: Uint8Array,
+	wraps: readonly Uint8Array[],
+	keys: readonly Uint8Array[]
+): Promise<Uint8Array | null> {
+	for (const wrap of wraps) {
+		for (const key of keys) {
+			try {
+				return await decrypt(body, wrap, key);
+			} catch {
+				// Not this recipient.
+			}
+		}
+	}
+	return null;
+}
+
+async function openIntersection(
+	body: Uint8Array,
+	wraps: readonly Uint8Array[],
+	keys: readonly Uint8Array[]
+): Promise<Uint8Array | null> {
+	if (wraps.length < 2) return null;
+	const shares: Uint8Array[] = [];
+	for (const wrap of wraps) {
+		const share = await trialUnwrap(wrap, keys);
+		if (!share) {
+			for (const openedShare of shares) openedShare.fill(0);
+			return null;
+		}
+		shares.push(share);
+	}
+	const key = combineKey(shares);
+	try {
+		return await decryptWithContentKey(body, key);
+	} finally {
+		key.fill(0);
+		for (const share of shares) share.fill(0);
+	}
+}
+
+export function isBbpContainer(bytes: Uint8Array): boolean {
+	return extractBbpPayload(bytes) !== null;
+}
+
+/** Decode one server-assembled, viewer-specific BBP container. */
+async function decodeContainer(
+	container: Uint8Array,
+	candidatePrivateKeys: readonly Uint8Array[]
+): Promise<BbpDecodeResult> {
+	const cbor = extractBbpPayload(container);
+	if (!cbor) throw new BbpStructureError('not a BBP container (no JUMBF box)');
+	const payload = asMap(cborDecode(cbor));
+	const version = asNumber(payload.v);
+	const rawEntities = asArray(payload.entities);
+	const regions: DecodedRegion[] = [];
+	const intersections: DecodedIntersection[] = [];
+	for (const raw of rawEntities) {
+		const entity = asMap(raw);
+		const kind = asString(entity.kind) as EntityKind;
+		const body = asBytes(entity.body);
+		const wraps = asArray(entity.wraps).map(asBytes);
+		if (kind === 'region') {
+			const plaintext = await openRegion(body, wraps, candidatePrivateKeys);
+			if (plaintext) regions.push({ kind, ...decodeBody(plaintext) });
+		} else if (kind === 'intersection') {
+			const plaintext = await openIntersection(body, wraps, candidatePrivateKeys);
+			if (plaintext) intersections.push({ kind, ...decodeIntersectionBody(plaintext, wraps.length) });
+		}
+	}
+	return {
+		format: 'bbp',
+		version,
+		baseImageBytes: stripBbpPayload(container),
+		regions,
+		intersections
+	};
+}
+
+/** Decode failures from CBOR, schema validation, or malformed crypto material share one family. */
+export async function bbpDecode(
+	container: Uint8Array,
+	candidatePrivateKeys: readonly Uint8Array[]
+): Promise<BbpDecodeResult> {
+	try {
+		return await decodeContainer(container, candidatePrivateKeys);
+	} catch (error) {
+		if (error instanceof BbpDecodeError) throw error;
+		throw new BbpStructureError('container decode failed', { cause: error });
+	}
+}

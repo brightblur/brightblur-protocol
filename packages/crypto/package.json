@@ -1,0 +1,35 @@
+{
+	"name": "@brightblur/crypto",
+	"version": "0.1.0-alpha.1",
+	"description": "Cryptographic primitives used by the BrightBlur Protocol reference implementation",
+	"license": "Apache-2.0",
+	"private": false,
+	"files": ["dist", "wasm"],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/brightblur/brightblur-protocol.git",
+		"directory": "packages/crypto"
+	},
+	"homepage": "https://protocol.brightblur.app/web-component/#native",
+	"bugs": { "url": "https://github.com/brightblur/brightblur-protocol/issues" },
+	"publishConfig": { "access": "public" },
+	"type": "module",
+	"main": "./dist/index.mjs",
+	"types": "./dist/index.d.mts",
+	"exports": {
+		".": { "types": "./dist/index.d.mts", "import": "./dist/index.mjs" }
+	},
+	"scripts": {
+		"build": "vp pack src/index.ts --format esm --out-dir dist --dts --sourcemap",
+		"check": "tsc --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@scure/bip39": "^2.0.1"
+	},
+	"devDependencies": {
+		"typescript": "catalog:",
+		"vite-plus": "catalog:",
+		"vitest": "catalog:"
+	}
+}

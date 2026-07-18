@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="description" content="The BrightBlur Protocol v1 draft specification: containers, encrypted regions, N-party intersections, cryptography, and rendering." />
+		<link rel="canonical" href="https://protocol.brightblur.app/spec/" />
+		<link rel="stylesheet" href="/src/site.css" />
+		<title>Specification · BrightBlur Protocol</title>
+	</head>
+	<body>
+		<header class="site-header">
+			<a class="brand" href="/" aria-label="BrightBlur Protocol home"><svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" /><circle cx="64" cy="64" r="24" fill="currentColor" /></svg><span>BrightBlur Protocol</span></a>
+			<nav aria-label="Primary navigation"><a href="/demo/">Demo</a><a href="/spec/" aria-current="page">Specification</a><a href="/web-component/">Web component</a><a href="https://github.com/brightblur/brightblur-protocol" target="_blank" rel="noreferrer">GitHub ↗</a></nav>
+			<span class="header-version">BBP v1 · draft</span>
+		</header>
+
+		<main>
+			<header class="page-hero container">
+				<p class="eyebrow">Format specification · BBP v1 draft</p>
+				<h1>BBP v1 format specification</h1>
+				<p class="lede">BBP adds encrypted region entities to an ordinary image carrier. Viewers without BBP support display the safe base.</p>
+				<div class="actions"><a class="button" href="https://github.com/brightblur/brightblur-protocol/blob/main/docs/format.md" target="_blank" rel="noreferrer">Read the canonical draft ↗</a><a class="button secondary" href="/demo/">Open the demo</a></div>
+			</header>
+
+			<div class="section">
+				<div class="container docs-layout">
+					<nav class="toc" aria-label="On this page"><strong>On this page</strong><a href="#invariants">Invariants</a><a href="#container">Container</a><a href="#payload">Payload</a><a href="#entities">Entities</a><a href="#intersections">Intersections</a><a href="#crypto">Cryptography</a><a href="#rendering">Rendering</a><a href="#carriers">Carriers</a><a href="#errors">Errors</a><a href="#conformance">Conformance</a></nav>
+
+					<article class="prose">
+						<section id="invariants"><p class="eyebrow">01 / model</p><h2>Invariants</h2><div class="callout"><strong>Normative language.</strong> The key words <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>SHOULD</strong>, <strong>SHOULD NOT</strong>, and <strong>MAY</strong> are to be interpreted as described by <a href="https://www.rfc-editor.org/rfc/rfc2119" target="_blank" rel="noreferrer">RFC 2119</a> and <a href="https://www.rfc-editor.org/rfc/rfc8174" target="_blank" rel="noreferrer">RFC 8174</a> when they appear in capitals.</div><ul><li>A BBP file is a valid ordinary image whose visible pixels are a safe base.</li><li>Removing the BBP payload leaves that same decodable safe base.</li><li>Protected content is divided into independently encrypted regions and explicit intersections.</li><li>Recipients are anonymous on the wire: outer entities contain no identity, key ID, bounding box, epoch, or stable hint.</li><li>A downloaded BBP file is a frozen capability grant. BBP does not claim revocation after distribution.</li></ul><div class="callout"><strong>Application-defined safe base.</strong> BBP requires a safe base but does not prescribe how an app creates one. An app <strong>MAY</strong> mosaic, blur, remove or inpaint content, apply a solid fill or overlay, or use another treatment. Choosing a treatment that is safe for the app's privacy policy is the producer's responsibility.</div><div class="callout"><strong>Privacy boundary.</strong> The safe base still reveals the scene and the approximate geometry of protected areas. BBP protects the original pixels, not the existence of a region.</div></section>
+
+						<section id="container"><p class="eyebrow">02 / structure</p><h2>Container</h2><p>BBP uses one JUMBF superbox with the fixed UUID <code>6262702d-4242-5031-9c1d-4e7aa5330001</code> and label <code>brightblur.bbp</code>. Its CBOR child contains the payload.</p><pre><code>jumb
+├── jumd
+│   └── UUID || 0x03 || "brightblur.bbp" || 0x00
+└── cbor
+    └── deterministic Payload bytes</code></pre><p>An unrelated JUMBF box <strong>MUST NOT</strong> be interpreted as BBP or removed by a BBP stripper.</p></section>
+
+						<section id="payload"><p class="eyebrow">03 / wire shape</p><h2>Payload</h2><pre><code>Payload = {
+  v:        uint,          // 1 for this draft
+  entities: [Entity, ...]
+}
+
+Entity = {
+  kind:  "region" | "intersection",
+  body:  bytes,            // encrypted body envelope
+  wraps: [bytes, ...]      // anonymous recipient envelopes
+}</code></pre><p>The payload uses deterministic, definite-length CBOR. Entity order has no meaning and producers cryptographically shuffle it after sealing. Decoders reject duplicate keys, invalid UTF-8, trailing bytes, indefinite lengths, and unsupported payload versions.</p></section>
+
+						<section id="entities"><p class="eyebrow">04 / protected content</p><h2>Entities</h2><h3>Regions</h3><p>A decrypted region body contains a normalised top-left bounding box, one group-key epoch, an encoded raster crop, and optional opaque landmark bytes.</p><pre><code>RegionBody = {
+  bbox: { x, y, width, height },
+  epoch: uint,
+  pixels: bytes,
+  landmarks: bytes?
+}</code></pre><p>A conforming published region has two ordered wraps: the tagged group key, followed by the uploader account key.</p><h3>Intersections</h3><p>An intersection represents pixels protected by multiple regions. Its body records one epoch per wrap in matching order.</p><pre><code>IntersectionBody = {
+  bbox: { x, y, width, height },
+  epochs: [uint, uint, ...],
+  pixels: bytes
+}</code></pre></section>
+
+						<section id="intersections"><p class="eyebrow">05 / N-party access</p><h2>Intersections of two or more regions</h2><p>Intersections are N-party entities. For <code>N ≥ 2</code>, the content key is the XOR of N independent random 32-byte shares. Each share is wrapped to one participating group; a viewer <strong>MUST</strong> open every wrap before it can derive the key.</p><pre><code>K = share[0] XOR share[1] XOR ... XOR share[N - 1]</code></pre><p>Encoders supply intersection geometry explicitly and <strong>SHOULD</strong> partition overlaps by exact membership. With regions A, B, and C:</p><ul><li>pixels covered only by A and B form an A+B intersection;</li><li>pixels covered by all three form a separate A+B+C intersection;</li><li>triple-covered pixels <strong>MUST NOT</strong> appear in the A+B crop, because A and B alone must not reveal pixels also protected by C.</li></ul><p>Subtracting a third region can split an A+B overlap into disconnected pieces. Each piece <strong>SHOULD</strong> be encoded as a separate intersection entity. Pixels inside its rectangular crop that belong to other membership layers <strong>MAY</strong> require masking, transparency, or another safe treatment. The crop <strong>MUST NOT</strong> reveal pixels outside the entity's exact participant set. Several entities may have the same participant set. Arity is implicit: the number of wraps <strong>MUST</strong> equal the number of epochs.</p></section>
+
+						<section id="crypto"><p class="eyebrow">06 / cryptography</p><h2>Cryptographic profile</h2><div class="table-wrap"><table><tbody><tr><th>KEM</th><td><code>xwing-draft08</code>, pinned for BBP v1 draft interoperability</td></tr><tr><th>Content</th><td>XSalsa20-Poly1305 with a fresh 32-byte DEK and 24-byte nonce</td></tr><tr><th>Wrap KDF</th><td>HKDF-SHA-256, salted by the complete X-Wing ciphertext</td></tr><tr><th>Recipients</th><td>Anonymous trial decryption with no stable recipient hint</td></tr><tr><th>Randomness</th><td>Fresh for every DEK, share, encapsulation, content nonce, and optional trial nonce</td></tr></tbody></table></div><p>The Rust core is compiled for WASM and native Darwin targets. BBP v1 remains a draft pending independent review.</p></section>
+
+						<section id="rendering"><p class="eyebrow">07 / composition</p><h2>Rendering order</h2><p>A compliant viewer <strong>MUST</strong> compose an image in this order:</p><ol><li>Decode and paint the ordinary safe base.</li><li>Trial-open region entities and paint every authenticated region crop.</li><li>Open an intersection only when every wrapped share is available.</li><li>Paint successful intersections after all regions.</li></ol><p>Bounding boxes are fractions of decoded base dimensions, with the origin at the displayed image's top-left. Inaccessible entities remain as safe-base pixels. Shuffled entity order <strong>MUST NOT</strong> change the region-before-intersection rule.</p></section>
+
+						<section id="carriers"><p class="eyebrow">08 / bindings</p><h2>Carrier adapters</h2><p>The complete JUMBF superbox is unchanged across carriers. Only its ancillary binding differs.</p><div class="table-wrap"><table><thead><tr><th>Carrier</th><th>BBP binding</th><th>Browser demo</th></tr></thead><tbody><tr><td>JPEG</td><td>Framed APP11 segments</td><td>Read and export</td></tr><tr><td>WebP</td><td>RIFF <code>JUMB</code> ancillary chunk</td><td>Read and export</td></tr><tr><td>PNG</td><td>Private ancillary <code>bBPj</code> chunk</td><td>Read and export</td></tr><tr><td>HEIF</td><td>Top-level ISO BMFF <code>uuid</code> box</td><td>Read; no browser encoder</td></tr></tbody></table></div><p>Carrier detection <strong>MUST</strong> inspect bytes rather than filenames or MIME headers. Embedding <strong>MUST</strong> preserve unrelated metadata, while stripping <strong>MUST</strong> remove only a validated BBP binding.</p><p>Implementations <strong>MAY</strong> insert <code>.bbp</code> before the normal carrier extension to help distinguish BBP-capable files, for example <code>filename.bbp.jpg</code>. This filename convention is optional and informative only. Decoders <strong>MUST NOT</strong> require the suffix or treat it as evidence of a valid BBP payload.</p></section>
+
+						<section id="errors"><p class="eyebrow">09 / untrusted input</p><h2>Decoder behaviour</h2><p>No BBP binding means an ordinary image, not an error. Invalid framing, deterministic CBOR, schema, or versions fail BBP decoding without replacing the safe base. Failure to open a wrap is an expected recipient mismatch and decoding continues with other entities.</p><p>Implementations <strong>MUST</strong> bound carrier sizes, CBOR strings and nesting, entity counts, crop sizes, and trial-decryption work. Authenticated body fields <strong>MUST</strong> be validated before any pixels or metadata are exposed.</p></section>
+
+						<section id="conformance"><p class="eyebrow">10 / status</p><h2>Conformance and draft boundary</h2><p>A producer conforms by emitting a valid safe-base carrier, the specified UUID and payload, correctly ordered wraps, fresh randomness, shuffled entities, and a removable ancillary payload. A viewer conforms by rendering ordinary files and safe bases safely, implementing the pinned crypto profile, authenticating before exposure, following composition order, and bounding work on untrusted input.</p><p>This web page is an implementation-oriented guide. The <a href="https://github.com/brightblur/brightblur-protocol/blob/main/docs/format.md" target="_blank" rel="noreferrer">repository specification</a> is canonical and includes the exact envelope byte layouts, deterministic CBOR rules, threat model, and normative references. Before final v1, the project still needs an independent security review, frozen carrier and end-to-end vectors, strict extended-WebP output, and documented resource budgets.</p></section>
+					</article>
+				</div>
+			</div>
+		</main>
+
+		<footer class="site-footer"><div class="container"><div class="footer-brand"><svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" /><circle cx="64" cy="64" r="24" fill="currentColor" /></svg><span>BrightBlur Protocol</span></div><p><a href="/demo/">Demo</a> · <a href="/web-component/">Web component docs</a> · <a href="https://github.com/brightblur/brightblur-protocol/blob/main/docs/format.md" target="_blank" rel="noreferrer">canonical draft ↗</a></p></div></footer>
+		<script type="module" src="/src/site.ts"></script>
+	</body>
+</html>

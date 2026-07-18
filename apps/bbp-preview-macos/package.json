@@ -1,0 +1,16 @@
+{
+	"name": "@brightblur/bbp-preview-macos-web",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"scripts": {
+		"build": "vp build"
+	},
+	"dependencies": {
+		"@brightblur/bbp": "workspace:*",
+		"@brightblur/bbp-viewer": "workspace:*"
+	},
+	"devDependencies": {
+		"vite-plus": "catalog:"
+	}
+}

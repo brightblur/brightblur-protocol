@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="color-scheme" content="light" />
+		<meta name="description" content="Create and inspect BBP images locally in the browser." />
+		<link rel="canonical" href="https://protocol.brightblur.app/demo/" />
+		<meta property="og:title" content="BrightBlur Protocol · private pixels, portable files" />
+		<meta property="og:description" content="Create and inspect BBP images locally in the browser." />
+		<meta property="og:url" content="https://protocol.brightblur.app/demo/" />
+		<meta property="og:type" content="website" />
+		<title>BBP demo · BrightBlur Protocol</title>
+		<style>
+			:root {
+				--paper: #ffffff;
+				--paper2: #f4f4f4;
+				--paper3: #eaeaea;
+				--ink: #111111;
+				--ink2: #444444;
+				--ink3: #8a8a8a;
+				--rule: #e5e5e5;
+				--danger: #dc2626;
+				--danger-bg: #fef2f2;
+				--danger-border: #fecaca;
+			}
+
+			* { box-sizing: border-box; }
+
+			.sr-only {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				padding: 0;
+				overflow: hidden;
+				clip: rect(0, 0, 0, 0);
+				white-space: nowrap;
+				border: 0;
+			}
+
+			html { scroll-behavior: smooth; background: var(--paper3); }
+
+			body {
+				min-width: 320px;
+				margin: 0;
+				background: var(--paper);
+				color: var(--ink);
+				font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+				font-optical-sizing: auto;
+			}
+
+			a { color: inherit; }
+
+			.site-header {
+				position: sticky;
+				top: 0;
+				z-index: 20;
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 20px;
+				min-height: 56px;
+				padding: 12px max(20px, calc((100% - 1120px) / 2));
+				background: var(--paper);
+				border-bottom: 1px solid var(--rule);
+			}
+
+			.brand {
+				display: inline-flex;
+				align-items: center;
+				gap: 8px;
+				font-size: 14px;
+				font-weight: 600;
+				text-decoration: none;
+				white-space: nowrap;
+			}
+
+			.brand-mark {
+				display: block;
+				width: 24px;
+				height: 24px;
+				flex: 0 0 auto;
+				color: var(--ink);
+			}
+
+			nav { display: flex; align-items: center; gap: 24px; }
+
+			nav a {
+				color: var(--ink2);
+				font-size: 13px;
+				text-decoration: none;
+				transition: color 120ms ease;
+			}
+
+			nav a:hover { color: var(--ink); }
+
+			.header-version, .eyebrow, .section-label, .preview-label {
+				color: var(--ink3);
+				font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+				text-transform: uppercase;
+			}
+
+			.header-version { white-space: nowrap; }
+
+			main { min-width: 0; }
+
+			.container {
+				width: min(calc(100% - 40px), 1120px);
+				margin: 0 auto;
+			}
+
+			.hero {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) minmax(360px, 0.92fr);
+				align-items: center;
+				gap: 72px;
+				min-height: 680px;
+				padding: 96px 0 72px;
+			}
+
+			.hero-copy { max-width: 640px; }
+
+			.eyebrow { margin: 0 0 12px; }
+
+			h1, h2, h3, p { margin-top: 0; }
+
+			h1 {
+				max-width: 12ch;
+				margin-bottom: 24px;
+				font-size: clamp(48px, 6vw, 72px);
+				font-weight: 600;
+				line-height: 0.96;
+			}
+
+			.hero-title-line { display: block; }
+
+			.hero-lede {
+				max-width: 50ch;
+				margin-bottom: 32px;
+				color: var(--ink2);
+				font-size: 18px;
+			}
+
+			.hero-actions, .actions {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+			}
+
+			.button-link, button {
+				display: inline-flex;
+				min-height: 40px;
+				align-items: center;
+				justify-content: center;
+				padding: 8px 16px;
+				border: 1px solid var(--ink);
+				border-radius: 8px;
+				background: var(--ink);
+				color: var(--paper);
+				cursor: pointer;
+				font: 600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+				text-decoration: none;
+				transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+			}
+
+			.hero-actions .button-link { padding-right: 20px; padding-left: 20px; border-radius: 999px; }
+
+			.button-link:hover, button:hover:not(:disabled) { background: var(--ink2); border-color: var(--ink2); }
+
+			.button-link.secondary, .button-secondary {
+				background: var(--paper);
+				color: var(--ink);
+			}
+
+			.button-link.secondary:hover, .button-secondary:hover:not(:disabled) {
+				background: var(--paper3);
+				border-color: var(--ink);
+			}
+
+			.hero-meta {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+				margin-top: 32px;
+				color: var(--ink3);
+				font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+				text-transform: uppercase;
+			}
+
+			.hero-meta span { padding: 6px 8px; border-radius: 999px; background: var(--paper2); }
+
+			.hero-visual {
+				position: relative;
+				padding: 12px;
+				background: var(--ink);
+				border: 1px solid var(--ink);
+				border-radius: 12px;
+			}
+
+			.visual-window {
+				position: relative;
+				overflow: hidden;
+				background: var(--paper);
+				border-radius: 8px;
+			}
+
+			.visual-topbar {
+				display: flex;
+				justify-content: space-between;
+				padding: 12px;
+				border-bottom: 1px solid var(--rule);
+				color: var(--ink3);
+				font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+				text-transform: uppercase;
+			}
+
+			.visual-art {
+				position: relative;
+				aspect-ratio: 16 / 9;
+				background: var(--paper3);
+			}
+
+			.visual-photo {
+				position: relative;
+				width: 100%;
+				height: 100%;
+				overflow: hidden;
+				background: var(--paper3);
+			}
+
+			.visual-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+			.mask {
+				position: absolute;
+				z-index: 2;
+				background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+				background-size: 20% 20%;
+				border: 1px solid var(--paper);
+				backdrop-filter: blur(16px);
+			}
+
+			.mask-one { top: 12%; left: 27%; width: 19%; height: 35%; }
+			.mask-two { top: 41%; left: 13%; width: 17%; height: 31%; }
+
+			.visual-caption {
+				display: flex;
+				justify-content: space-between;
+				padding: 12px;
+				border-top: 1px solid var(--rule);
+				font-size: 13px;
+			}
+
+			.visual-caption span:last-child { color: var(--ink3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+			.feature-strip {
+				display: grid;
+				grid-template-columns: repeat(3, 1fr);
+				gap: 12px;
+				padding-bottom: 96px;
+			}
+
+			.feature-card, .doc-card, .carrier-card, .reference-card {
+				padding: 24px;
+				background: var(--paper);
+				border: 1px solid var(--rule);
+				border-radius: 12px;
+			}
+
+			.feature-number {
+				display: inline-block;
+				margin-bottom: 32px;
+				color: var(--ink3);
+				font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+			}
+
+			.feature-card h3, .carrier-card h3, .reference-card h3 { margin-bottom: 8px; font-size: 18px; }
+			.feature-card p, .carrier-card p, .reference-card p { margin-bottom: 0; color: var(--ink2); font-size: 14px; }
+
+			.site-section {
+				padding: 96px 0;
+				border-top: 1px solid var(--rule);
+			}
+
+			#demo, #carriers { background: var(--paper2); }
+
+			.section-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; margin-bottom: 40px; }
+			.section-intro-copy { max-width: 620px; }
+
+			h2 {
+				margin-bottom: 12px;
+				font-size: clamp(30px, 4vw, 48px);
+				font-weight: 600;
+				line-height: 1.02;
+			}
+
+			.section-intro p:not(.eyebrow) { margin-bottom: 0; color: var(--ink2); font-size: 16px; }
+			.section-tag { align-self: flex-start; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; color: var(--ink2); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+
+			.workspace {
+				display: block;
+				max-width: 880px;
+				margin: 0 auto;
+			}
+			.workspace[data-active="create"] #viewerPanel,
+			.workspace[data-active="viewer"] #createPanel { display: none; }
+			.workspace[data-active="viewer"] #clearSquaresButton { visibility: hidden; }
+			.image-surface { overflow: hidden; margin-bottom: 16px; padding: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper2); }
+			.image-stage { position: relative; }
+			.image-mode-toggle { position: absolute; right: 22px; bottom: 64px; z-index: 5; display: grid; width: 36px; height: 36px; min-height: 36px; place-items: center; padding: 0; border: 1px solid rgb(17 17 17 / 45%); border-radius: 999px; background: rgb(255 255 255 / 88%); color: var(--ink); box-shadow: 0 2px 10px rgb(0 0 0 / 18%); backdrop-filter: blur(8px); }
+			.image-mode-toggle:hover:not(:disabled) { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+			.image-mode-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+			.image-mode-toggle .done-icon { display: none; }
+			.image-mode-toggle[aria-pressed="true"] .draw-icon { display: none; }
+			.image-mode-toggle[aria-pressed="true"] .done-icon { display: block; }
+			.image-surface .editor-shell { display: grid; gap: 12px; margin: 0; padding: 12px; border: 1px solid transparent; border-radius: 12px; }
+			.image-surface .preview { min-height: 0; }
+			.image-surface bbp-viewer { --paper2: var(--paper2); }
+			.source-tools { display: grid; gap: 8px; }
+
+			.card { min-width: 0; padding: 24px; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; }
+			.card-header { margin-bottom: 24px; }
+			.card-title { margin-bottom: 0; font-size: 20px; font-weight: 600; line-height: 1.2; }
+			.card-copy { max-width: 52ch; margin: 6px 0 0; color: var(--ink2); font-size: 14px; }
+			.section-block { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rule); }
+			.section-block .section-heading { margin-top: 0; }
+			.section-title { margin: 2px 0 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
+			.section-copy { max-width: 60ch; margin: 0 0 12px; color: var(--ink2); font-size: 14px; }
+
+			.field, .key-row, .square-row { display: grid; gap: 8px; }
+			.field { margin-bottom: 16px; }
+			.key-row, .square-row { padding: 12px; background: var(--paper2); border: 1px solid var(--rule); border-radius: 8px; }
+			.key-row { gap: 12px; }
+			.key-fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
+			.key-note { margin: 0; color: var(--ink3); font-size: 12px; }
+			.region-media { display: grid; align-items: center; gap: 12px; }
+			.region-thumb { display: block; width: auto; height: auto; max-width: 72px; max-height: 56px; justify-self: center; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper3); }
+			.region-copy { min-width: 0; }
+			.region-title { margin: 0 0 3px; font-weight: 600; }
+			.region-meta { margin: 0 0 8px; color: var(--ink3); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+			.region-remove { width: 32px; min-height: 32px; padding: 0; border-color: transparent; background: transparent; color: var(--ink2); font-size: 20px; }
+			.intersection-summary { margin: 2px 2px 0; color: var(--ink3); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
+			.field-header, .section-heading, .heading-actions, .key-row-header, .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+			.field-header { min-height: 22px; }
+			label, .square-label { font-weight: 600; }
+			input, select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; }
+			input[type="file"] { padding: 5px; }
+			input[type="file"]::file-selector-button { margin-right: 8px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper2); color: var(--ink); cursor: pointer; font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+			input[type="file"]::file-selector-button:hover { background: var(--paper3); }
+			input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+			.hint, .key-status, .field-meta { margin: 0; color: var(--ink3); font-size: 13px; }
+			.field-meta { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+			.field-meta[data-kind="success"] { color: var(--ink2); }
+			.field-meta[data-kind="error"], .key-status[data-kind="error"] { color: var(--danger); }
+			.section-heading { margin: 20px 0 8px; }
+			.section-heading p { margin: 0; }
+			.key-list, .square-list { display: grid; gap: 8px; }
+			.heading-actions { flex-wrap: wrap; justify-content: flex-end; }
+			.key-row-header { min-height: 24px; }
+			.test-key-output { display: grid; gap: 12px; margin-bottom: 16px; padding: 16px; background: var(--paper2); border: 1px solid var(--rule); border-radius: 8px; }
+			.test-key-heading-row, .viewer-key-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+			.test-key-heading { margin: 0; font-weight: 600; }
+			.loaded-key-count, .viewer-key-state { color: var(--ink3); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+			.viewer-key-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+			.viewer-key-state::before { width: 7px; height: 7px; border-radius: 999px; background: var(--ink3); content: ""; }
+			.viewer-key-state[data-kind="loaded"] { color: var(--ink); }
+			.viewer-key-state[data-kind="loaded"]::before { background: var(--ink); }
+			.viewer-key-state[data-kind="error"] { color: var(--danger); }
+			.viewer-key-state[data-kind="error"]::before { background: var(--danger); }
+			.test-key-copy { margin: 0; color: var(--ink2); font-size: 13px; }
+			.viewer-key-list { display: grid; gap: 8px; }
+			.viewer-key-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+			.viewer-key-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+			.viewer-key-toggle { display: inline-flex; min-height: 40px; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper2); font-size: 13px; white-space: nowrap; }
+			.viewer-key-toggle input { width: 16px; min-height: 16px; padding: 0; }
+			.seed-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+			.square-row.region-media { grid-template-columns: fit-content(72px) minmax(0, 1fr) auto; }
+			button:disabled { cursor: not-allowed; opacity: 0.45; }
+			.button-ghost, .text-button { min-height: auto; padding: 0; border-color: transparent; background: transparent; color: var(--ink2); font-size: 13px; }
+			.button-ghost:hover:not(:disabled), .text-button:hover:not(:disabled) { border-color: transparent; background: transparent; color: var(--ink); }
+			.editor-shell { margin-bottom: 20px; padding: 12px; background: var(--paper2); border: 1px solid var(--rule); border-radius: 8px; }
+			.toolbar { margin-bottom: 10px; color: var(--ink2); font-size: 13px; }
+			.toolbar-copy { min-width: 0; }
+			.image-instruction { margin: 4px 0 0; color: var(--ink2); font-size: 13px; }
+			.editor-canvas-wrap { overflow: hidden; border: 1px solid transparent; border-radius: 8px; }
+			#editorCanvas { display: block; width: 100%; height: auto; background: var(--paper); cursor: crosshair; touch-action: none; }
+			.editor-status { box-sizing: border-box; height: 40px; margin: 0; padding: 10px 12px; overflow: hidden; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; color: var(--ink2); font: 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }
+			.status { display: flex; align-items: flex-start; min-height: 44px; margin-top: 16px; padding: 10px 12px; background: var(--paper2); border: 1px solid var(--rule); border-radius: 8px; color: var(--ink2); font-size: 14px; }
+			.status::before { width: 6px; height: 6px; flex: 0 0 auto; margin: 7px 8px 0 0; border-radius: 999px; background: var(--ink3); content: ""; }
+			.status[data-kind="success"]::before { background: var(--ink); }
+			.status[data-kind="error"] { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger); }
+			.status[data-kind="error"]::before { background: var(--danger); }
+			.preview { min-height: 240px; }
+			bbp-viewer { display: block; }
+			.compact-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; }
+			.compact-file-copy { min-width: 0; }
+			.compact-file-copy .field-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			.file-input { width: 136px; min-height: 40px; padding: 0; overflow: hidden; border: 0; color: transparent; font-size: 0; }
+			.file-input::file-selector-button { width: 100%; min-height: 40px; margin: 0; padding: 8px 14px; border: 1px solid var(--ink); border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer; font-size: 14px; }
+			.file-input::file-selector-button:hover { background: var(--paper3); }
+			.safe-base-controls { margin-top: 20px; padding: 20px; background: var(--paper2); border: 1px solid var(--rule); border-radius: 10px; }
+			.safe-base-controls .section-label { margin: 0 0 4px; }
+			.safe-base-controls .section-title { margin-bottom: 8px; }
+			.safe-base-controls .section-copy { margin-bottom: 16px; }
+			.safe-base-controls .field { margin-bottom: 8px; }
+			details > summary {
+				display: inline-flex;
+				min-height: 40px;
+				align-items: center;
+				justify-content: center;
+				padding: 8px 14px;
+				border: 1px solid var(--ink);
+				border-radius: 8px;
+				background: var(--paper);
+				color: var(--ink);
+				cursor: pointer;
+				font-size: 14px;
+				font-weight: 600;
+				list-style: none;
+			}
+			details > summary:hover { background: var(--paper3); }
+			details > summary::-webkit-details-marker { display: none; }
+			.advanced-details { margin-top: 24px; border-top: 1px solid var(--rule); }
+			.advanced-details > summary { width: 100%; justify-content: space-between; margin-top: 20px; border-color: transparent; padding-right: 0; padding-left: 0; }
+			.advanced-details > summary::after { color: var(--ink3); content: "+"; font: 16px ui-monospace, SFMono-Regular, Menlo, monospace; }
+			.advanced-details[open] > summary::after { content: "−"; }
+			.details-meta { margin-left: auto; padding-right: 12px; color: var(--ink3); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 400; }
+			.details-body { padding: 4px 0 0; }
+			.details-body .section-copy { margin-bottom: 16px; }
+			.publish-bar { display: grid; gap: 10px; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--rule); }
+			.publish-controls { display: grid; grid-template-columns: minmax(110px, 140px) max-content; align-items: end; gap: 8px; }
+			.publish-controls .field { margin: 0; }
+			#encryptButton { white-space: nowrap; }
+			.export-details { position: relative; }
+			.export-details > summary { min-width: 120px; }
+			.export-panel { position: absolute; right: 0; z-index: 10; width: min(320px, calc(100vw - 48px)); margin-top: 8px; padding: 16px; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.12); }
+			.export-panel .field { margin-bottom: 12px; }
+			.export-panel button { width: 100%; }
+
+			.doc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+			.doc-grid > * { min-width: 0; }
+			.doc-card { min-width: 0; }
+			.doc-stack { margin-top: 12px; }
+			.doc-card { background: var(--paper2); }
+			.doc-card h3 { margin-bottom: 12px; font-size: 18px; }
+			.doc-card p { margin-bottom: 16px; color: var(--ink2); font-size: 14px; }
+			dl { display: grid; min-width: 0; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 20px; margin: 0; font-size: 14px; }
+			dt { color: var(--ink3); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
+			dd { min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--ink2); }
+			pre { width: 100%; max-width: 100%; overflow-wrap: break-word; white-space: pre-wrap; margin: 0; padding: 16px; background: var(--ink); border-radius: 8px; color: var(--paper); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; }
+			pre code { display: block; min-width: 0; white-space: inherit; }
+			code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+			.inline-code { padding: 2px 4px; overflow-wrap: anywhere; background: var(--paper3); border-radius: 4px; color: var(--ink); font-size: 13px; }
+
+			.carrier-grid, .reference-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+			.carrier-card { position: relative; display: flex; min-height: 220px; flex-direction: column; }
+			.carrier-card::before { display: block; width: 28px; height: 28px; margin-bottom: 28px; border: 1px solid var(--ink); border-radius: 8px; content: ""; }
+			.carrier-card:nth-child(2)::before { border-radius: 50%; }
+			.carrier-card:nth-child(3)::before { transform: rotate(45deg); border-radius: 2px; }
+			.carrier-card:nth-child(4)::before { border-radius: 50% 4px 50% 4px; }
+			.carrier-status { display: block; margin-top: auto; padding-top: 24px; color: var(--ink3); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
+
+			.reference-card { min-height: 220px; }
+			.reference-card .section-label { display: block; margin-bottom: 22px; }
+
+			.site-footer { padding: 40px 0; background: var(--ink); color: var(--paper3); font-size: 13px; }
+			.site-footer a { color: var(--paper); }
+			.site-footer .container { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+			.footer-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--paper); font-weight: 600; }
+			.footer-brand .brand-mark { color: var(--paper); }
+
+			@media (max-width: 900px) {
+				.site-header { padding-right: 20px; padding-left: 20px; }
+				.header-version { display: none; }
+				.hero { grid-template-columns: 1fr; min-height: auto; gap: 48px; padding: 72px 0; }
+				.hero-copy { max-width: 720px; }
+				.hero-visual { max-width: 720px; }
+				.doc-grid { grid-template-columns: 1fr; }
+				.carrier-grid, .reference-grid { grid-template-columns: repeat(2, 1fr); }
+			}
+
+			@media (max-width: 640px) {
+				.site-header { gap: 12px; padding-right: 12px; padding-left: 12px; }
+				.container { width: min(calc(100% - 24px), 1120px); }
+				nav { gap: 12px; }
+				nav a:nth-child(n + 3) { display: none; }
+				h1 { font-size: 48px; }
+				.hero-lede { font-size: 16px; }
+				.hero-visual { padding: 8px; }
+				.visual-caption { display: grid; gap: 4px; }
+				.feature-strip, .reference-grid, .carrier-grid { grid-template-columns: 1fr; }
+				.site-section { padding: 64px 0; }
+				.section-intro { display: block; }
+				.section-tag { display: inline-block; margin-top: 16px; }
+				.card { padding: 16px; }
+				.heading-actions { justify-content: flex-start; }
+				.heading-actions button { flex: 1 1 140px; }
+				.seed-controls, .viewer-key-controls { grid-template-columns: 1fr; }
+				.square-row.region-media { grid-template-columns: fit-content(60px) minmax(0, 1fr) auto; }
+				.region-thumb { max-width: 60px; max-height: 52px; }
+				.compact-file { align-items: stretch; flex-direction: column; }
+				.safe-base-controls { padding: 16px; }
+				.publish-controls { grid-template-columns: 1fr; }
+				.compact-file .file-input, .publish-controls > button { width: 100%; }
+				.export-panel { position: static; width: 100%; box-shadow: none; }
+				.site-footer .container { display: block; }
+				.site-footer p:last-child { margin-top: 8px; }
+			}
+			.demo-page .hero,
+			.demo-page .feature-strip,
+			.demo-page #spec,
+			.demo-page #carriers,
+			.demo-page #reference { display: none; }
+
+			.demo-page #demo { padding-top: 56px; border-top: 0; }
+			.demo-page #demo h1 { max-width: none; margin-bottom: 12px; font-size: clamp(30px, 4vw, 48px); line-height: 1.02; }
+			.demo-page #demo .section-intro { margin-bottom: 28px; }
+		</style>
+	</head>
+	<body class="demo-page">
+		<header class="site-header">
+			<a class="brand" href="/" aria-label="BrightBlur Protocol home">
+				<svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true">
+					<circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" />
+					<circle cx="64" cy="64" r="24" fill="currentColor" />
+				</svg>
+				<span>BrightBlur Protocol</span>
+			</a>
+			<nav aria-label="Primary navigation">
+				<a href="/demo/" aria-current="page">Demo</a>
+				<a href="/spec/">Specification</a>
+				<a href="/web-component/">Web component</a>
+				<a href="https://github.com/brightblur/brightblur-protocol" target="_blank" rel="noreferrer">GitHub ↗</a>
+			</nav>
+			<span class="header-version">BBP v1 · draft</span>
+		</header>
+
+		<main id="top">
+			<section class="hero container" aria-labelledby="hero-title">
+				<div class="hero-copy">
+					<p class="eyebrow">Open image format · BBP v1</p>
+					<h1 id="hero-title">Encrypted regions in a standard image file</h1>
+					<p class="hero-lede">An ordinary viewer displays the safe base. A BBP viewer reveals each protected region when it has the required private keys.</p>
+					<div class="hero-actions">
+						<a class="button-link" href="#demo">Open the demo</a>
+						<a class="button-link secondary" href="#spec">Read the specification</a>
+					</div>
+					<div class="hero-meta" aria-label="Format properties">
+						<span>Ordinary image fallback</span>
+						<span>Encrypted regions</span>
+						<span>Local processing</span>
+					</div>
+				</div>
+
+				<div class="hero-visual" aria-label="A BBP safe-base image with two protected regions">
+					<div class="visual-window">
+						<div class="visual-topbar"><span>protected-regions.bbp.jpg</span><span>safe base</span></div>
+						<div class="visual-art">
+							<div class="visual-photo">
+								<img src="/demo/A-B-2.jpg" alt="" width="3840" height="2160" />
+								<span class="mask mask-one" aria-hidden="true"></span>
+								<span class="mask mask-two" aria-hidden="true"></span>
+							</div>
+						</div>
+						<div class="visual-caption"><span>Standard viewers see the safe base.</span><span>2 encrypted regions</span></div>
+					</div>
+				</div>
+			</section>
+
+			<section class="feature-strip container" aria-label="BBP principles">
+				<h2 class="sr-only">BBP principles</h2>
+				<article class="feature-card"><span class="feature-number">01 / additive</span><h3>Ordinary image fallback</h3><p>Without the BBP payload, the file remains a valid image containing its safe base.</p></article>
+				<article class="feature-card"><span class="feature-number">02 / access</span><h3>Encrypted regions</h3><p>Each region is encrypted independently, so the same file can reveal different regions to different viewers.</p></article>
+				<article class="feature-card"><span class="feature-number">03 / carriers</span><h3>Standard image files</h3><p>BBP stores a JUMBF payload in a supported image carrier. It does not require a special file extension.</p></article>
+			</section>
+
+			<section id="demo" class="site-section" aria-labelledby="demo-title">
+				<div class="container">
+					<div class="section-intro">
+						<div class="section-intro-copy">
+							<p class="eyebrow">Reference implementation</p>
+							<h1 id="demo-title">Create and inspect BBP images</h1>
+							<p>Protect regions, open the resulting file, and reveal each region with its matching key.</p>
+						</div>
+						<span class="section-tag">Local processing · no uploads</span>
+					</div>
+
+					<div id="workspace" class="workspace" data-active="viewer">
+						<section class="card demo-card" aria-labelledby="encrypt-title">
+							<div class="card-header">
+								<p class="eyebrow">Encoder and viewer</p>
+								<h3 id="encrypt-title" class="card-title">Build a BBP image</h3>
+								<p class="card-copy">Draw protected regions, assign recipients, then compare the safe base with the regions your loaded keys can open.</p>
+							</div>
+
+							<div class="image-surface">
+								<div class="toolbar"><div class="toolbar-copy"><p id="editor-title" class="section-label">Protected image</p><p class="image-instruction">Draw regions or compare the safe base with decrypted content.</p></div><button id="clearSquaresButton" class="text-button" type="button">Clear regions</button></div>
+								<div class="image-stage">
+									<button id="drawModeButton" class="image-mode-toggle" type="button" aria-label="Draw regions" title="Draw regions" aria-pressed="false"><svg class="draw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.2-1 10.6-10.6-3.2-3.2L5 15.8 4 20Z"/><path d="m13.8 7 3.2 3.2"/></svg><svg class="done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>
+									<div id="createPanel" class="editor-shell" aria-labelledby="editor-title">
+										<div class="editor-canvas-wrap"><canvas id="editorCanvas" aria-label="Photo region editor"></canvas></div>
+										<p class="editor-status">Drag across the image to add a protected region.</p>
+									</div>
+									<section id="viewerPanel" class="preview" aria-label="Rendered BBP preview"><bbp-viewer id="bbpViewer" compare aria-label="BBP image viewer"></bbp-viewer></section>
+								</div>
+							</div>
+
+							<div class="compact-file">
+								<div class="compact-file-copy"><p class="section-label">Image source</p><p id="sourceSummary" class="field-meta">Seeded demo is loading…</p></div>
+								<div class="actions"><input id="sourceFileInput" class="file-input" type="file" accept="image/webp,image/jpeg,image/png,image/heif,image/heic,.bbp,.bbp.webp,.bbp.jpg,.bbp.png" aria-label="Change image source" /><button id="resetDemoButton" class="text-button" type="button">Reset demo</button></div>
+							</div>
+
+							<section class="safe-base-controls" aria-labelledby="safe-base-title">
+								<p class="section-label">Fallback image</p>
+								<h4 id="safe-base-title" class="section-title">Safe-base appearance</h4>
+								<p class="section-copy">Choose how protected regions appear in the ordinary image. BBP does not prescribe this treatment.</p>
+								<div class="field"><label for="redactionStyle">Region treatment</label><select id="redactionStyle"><option value="mosaic" selected>5×5 mosaic</option><option value="blackout">Black out</option><option value="blur">Gaussian blur</option><option value="emoji">Smiley face overlay</option></select></div>
+								<p class="hint">For example, the smiley overlay intentionally leaves source pixels visible.</p>
+							</section>
+
+							<details class="advanced-details" open>
+								<summary><span>Loaded keys</span><span id="recipientCount" class="details-meta">2 keys</span></summary>
+								<div class="details-body"><p class="section-copy">Public keys encrypt assigned regions. A matching private key also lets this preview decrypt them.</p><div id="keyRows" class="key-list"></div><div class="heading-actions"><button id="addKeyButton" class="button-secondary" type="button">Add key</button></div></div>
+							</details>
+
+							<details class="advanced-details" open>
+								<summary><span>Regions</span><span class="details-meta">Cleartext thumbnails</span></summary>
+								<div class="details-body"><p class="section-copy">Each region is encrypted for its selected recipient. Overlaps become intersection entities automatically.</p><div id="squareRows" class="square-list"></div></div>
+							</details>
+
+							<div id="uploadStatus" class="status" role="status" aria-live="polite">Preparing the demo…</div>
+
+							<div class="publish-bar"><div class="publish-controls"><div class="field"><label for="downloadFormat">Download as</label><select id="downloadFormat"><option value="jpeg" selected>JPEG</option><option value="webp">WebP</option><option value="png">PNG</option></select></div><button id="encryptButton" type="button" disabled>Download BBP image</button></div><p class="hint">HEIF has a carrier implementation but cannot be encoded by this browser demo.</p></div>
+
+						</section>
+					</div>
+				</div>
+			</section>
+
+			<section id="spec" class="site-section" aria-labelledby="spec-title">
+				<div class="container">
+					<div class="section-intro"><div class="section-intro-copy"><p class="eyebrow">The format</p><h2 id="spec-title">BBP v1 format</h2><p>BBP adds encrypted region entities to an ordinary image carrier. Viewers without BBP support display the safe base.</p></div><span class="section-tag">Draft · BBP v1</span></div>
+					<div class="doc-grid">
+						<article class="doc-card"><h3>At a glance</h3><dl><dt>Payload</dt><dd>Deterministic, definite-length CBOR</dd><dt>Container</dt><dd>JUMBF superbox with label <span class="inline-code">brightblur.bbp</span></dd><dt>UUID</dt><dd><span class="inline-code">6262702d-4242-5031-9c1d-4e7aa5330001</span></dd><dt>Entities</dt><dd>Shuffled region and intersection boxes</dd><dt>Safe base</dt><dd>Full scene with protected regions pixelated</dd><dt>Crypto</dt><dd>Per-entity AEAD and X-Wing recipient wraps</dd></dl></article>
+						<article class="doc-card"><h3>Wire shape</h3><pre><code>Payload = {
+  v:        uint,
+  entities: [ Entity, ... ]
+}
+
+Entity = {
+  kind:  "region" | "intersection",
+  body:  bytes,        // AEAD ciphertext
+  wraps: [ Wrap, ... ]  // opaque recipients
+}
+
+// A compliant viewer paints every entity
+// it can open over the safe base.</code></pre></article>
+					</div>
+					<div class="doc-grid doc-stack">
+						<article class="doc-card"><h3>Processing model</h3><p>Encoders create the safe base first, seal each original crop independently, shuffle the encrypted entities, encode deterministic CBOR, then bind the same JUMBF superbox to the chosen carrier.</p><p>Viewers always paint the safe base first. They trial-open region wraps, paint every authenticated region, then paint an intersection only when every participating key share is available. BBP v1 supports intersections between two or more regions.</p></article>
+						<article class="doc-card"><h3>Crypto profile</h3><dl><dt>KEM</dt><dd><span class="inline-code">xwing-draft08</span></dd><dt>Content</dt><dd>XSalsa20-Poly1305 with a fresh 32-byte key and 24-byte nonce</dd><dt>Wrap KDF</dt><dd>HKDF-SHA-256, salted by the complete X-Wing ciphertext</dd><dt>Recipients</dt><dd>Anonymous trial decryption; no key identifiers or stable hints</dd></dl></article>
+					</div>
+					<div class="doc-grid doc-stack">
+						<article class="doc-card"><h3>Decoder behaviour</h3><p>No BBP box means an ordinary image. Malformed metadata and unsupported versions are errors, while a wrap that does not open is an expected recipient mismatch. Inaccessible regions remain safely pixelated.</p><p>Implementations must bound carrier sizes, CBOR nesting, entity counts, crop sizes, and trial-decryption work before processing untrusted files.</p></article>
+						<article class="doc-card"><h3>Safe by construction</h3><p>Non-compliant viewers render the base and ignore the ancillary payload. Losing the BBP payload loses reveal capability; it never exposes a hidden original.</p><p>The base still reveals the scene and mosaic geometry. A downloaded file is a frozen grant, and BBP does not survive recompression or metadata stripping.</p></article>
+					</div>
+					<div class="doc-grid doc-stack">
+						<article class="doc-card"><h3>Implement the draft</h3><p>The complete draft defines carrier framing, deterministic CBOR, body coordinates, envelope byte layouts, rendering order, error handling, and producer/viewer conformance requirements.</p><p><a href="https://github.com/brightblur/brightblur-protocol/blob/main/docs/format.md" target="_blank" rel="noreferrer">Read the complete specification ↗</a></p></article>
+						<article class="doc-card"><h3>Draft boundary</h3><p>The wire format is explicit enough for independent implementations, but BBP v1 is not frozen. Recipient anonymity and robustness still need independent cryptographic review, followed by frozen carrier and end-to-end fixtures.</p></article>
+					</div>
+				</div>
+			</section>
+
+			<section id="carriers" class="site-section" aria-labelledby="carriers-title">
+				<div class="container">
+					<div class="section-intro"><div class="section-intro-copy"><p class="eyebrow">Carrier adapters</p><h2 id="carriers-title">Supported image formats</h2><p>The JUMBF payload is unchanged across carriers. Only the binding that places it in the image differs.</p></div><span class="section-tag">4 carriers in the reference library</span></div>
+					<div class="carrier-grid">
+						<article class="carrier-card"><h3>WebP</h3><p>Ancillary RIFF <span class="inline-code">JUMB</span> chunk. The default for the browser demo and a strong photo carrier.</p><span class="carrier-status">Read · write · web export</span></article>
+						<article class="carrier-card"><h3>JPEG</h3><p>BBP JUMBF payload in JPEG APP11 segments, with fragmentation for larger metadata.</p><span class="carrier-status">Read · write · web export</span></article>
+						<article class="carrier-card"><h3>PNG</h3><p>Private ancillary <span class="inline-code">bBPj</span> chunk with a valid PNG CRC.</p><span class="carrier-status">Read · write · web export</span></article>
+						<article class="carrier-card"><h3>HEIF</h3><p>Top-level ISO BMFF <span class="inline-code">uuid</span> box. The carrier implementation exists in <span class="inline-code">@brightblur/bbp</span>.</p><span class="carrier-status">Read · write · web read</span></article>
+					</div>
+				</div>
+			</section>
+
+			<section id="reference" class="site-section" aria-labelledby="reference-title">
+				<div class="container">
+					<div class="section-intro"><div class="section-intro-copy"><p class="eyebrow">Reference implementation</p><h2 id="reference-title">Packages and applications</h2><p>The reference implementation includes a format package, a viewer web component, this browser demo, and a native macOS viewer.</p></div><span class="section-tag">TypeScript · Web Component · Swift</span></div>
+					<div class="reference-grid">
+						<article class="reference-card"><span class="section-label">Package</span><h3><code>@brightblur/bbp</code></h3><p>CBOR payloads, X-Wing recipient wraps, detection, and carrier embedding/extraction for WebP, JPEG, PNG, and HEIF.</p></article>
+						<article class="reference-card"><span class="section-label">Viewer</span><h3><code>&lt;bbp-viewer&gt;</code></h3><p>A framework-neutral custom element. Give it a URL or <code>File</code>, then use instance keys or one shared keyring for the page.</p></article>
+						<article class="reference-card"><span class="section-label">Example app</span><h3><code>apps/bbp-preview</code></h3><p>The page above is the runnable reference: local redaction, key assignment, export, and reveal with no server dependency.</p></article>
+						<article id="native" class="reference-card"><span class="section-label">Native</span><h3>Swift preview</h3><p>A fully native macOS preview app reads ordinary and BBP image files, exposes the metadata inspector, and uses the same Rust crypto core.</p><p><a href="https://github.com/brightblur/brightblur-protocol/tree/main/apps/bbp-preview-macos" target="_blank" rel="noreferrer">Open the Swift Package ↗</a></p></article>
+					</div>
+
+					<div class="doc-grid doc-stack">
+						<article class="doc-card"><h3>URL or File source</h3><p>URLs work declaratively when the response is same-origin or CORS-enabled. Browser files and byte buffers use the <code>src</code> property.</p><pre><code>&lt;bbp-viewer
+  id="viewer"
+  src="/photo.bbp.jpg"&gt;
+&lt;/bbp-viewer&gt;
+
+input.onchange = () =&gt; {
+  const file = input.files?.[0];
+  viewer.src = file ?? null;
+};</code></pre></article>
+						<article class="doc-card"><h3>One keyring per page</h3><p>Shared keys update every current viewer and become the default for viewers connected later. An explicit instance value remains an override.</p><pre><code>import {
+  setBbpViewerPrivateKeys
+} from '@brightblur/bbp-viewer';
+
+setBbpViewerPrivateKeys([
+  privateKey
+]);
+
+viewer.privateKeys = [overrideKey];
+viewer.useSharedPrivateKeys();</code></pre></article>
+					</div>
+
+					<div class="doc-grid doc-stack">
+						<article class="doc-card"><h3>Encode and view</h3><pre><code>import { bbpEncode } from '@brightblur/bbp';
+import '@brightblur/bbp-viewer';
+
+const bytes = await bbpEncode({
+  base: redactedImageBytes,
+  regions: [{
+    bbox,
+    epoch: 0,
+    pixels: crop,
+    recipientPublicKey
+  }],
+  intersections: []
+});
+
+viewer.src = bytes;
+viewer.privateKeys = [privateKey];</code></pre></article>
+						<article class="doc-card"><h3>Adapter contract</h3><p>To add a carrier, preserve the same payload and implement the four boundary operations below. Then add the carrier to detection and the public dispatch. Keep the binding ancillary so ordinary decoders still render the safe base.</p><pre><code>type CarrierAdapter = {
+  detect(bytes): boolean;
+  embed(base, jumbf): Uint8Array;
+  extract(file): Uint8Array | null;
+  strip(file): Uint8Array;
+};</code></pre></article>
+					</div>
+					<div class="doc-grid doc-stack"><article class="doc-card"><h3>Where to look</h3><p><code>packages/bbp/src/container.ts</code> contains the carrier dispatch and the WebP, JPEG, PNG, and HEIF bindings. <code>packages/bbp/src/encoder.ts</code> assembles the CBOR payload; <code>packages/bbp-viewer/src/index.ts</code> performs local trial-decryption and composition.</p></article><article class="doc-card"><h3>Conformance direction</h3><p>The format document is the normative starting point. The current implementation is a reference for the draft, not a claim that the draft has completed its independent security audit or final test-vector freeze.</p></article></div>
+				</div>
+			</section>
+		</main>
+
+		<footer class="site-footer">
+			<div class="container">
+				<div class="footer-brand">
+					<svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true">
+						<circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" />
+						<circle cx="64" cy="64" r="24" fill="currentColor" />
+					</svg>
+					<span>BrightBlur Protocol</span>
+				</div>
+				<p><a href="/spec/">Specification</a> · <a href="/web-component/">Web component docs</a> · no upload required.</p>
+			</div>
+		</footer>
+		<noscript>This reference app requires JavaScript. The <a href="/spec/">format documentation</a> does not.</noscript>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

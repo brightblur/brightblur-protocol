@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>BrightBlur BBP bridge</title>
+		<style>
+			:root {
+				font-family: ui-sans-serif, system-ui, sans-serif;
+				color: #111111;
+				background: transparent;
+			}
+			html, body { margin: 0; background: transparent; }
+			body { padding: 12px; }
+			.view[hidden] { display: none; }
+			.view { display: block; }
+			bbp-viewer { display: block; }
+			bbp-viewer[hidden], img[hidden] { display: none; }
+			img {
+				display: block;
+				width: 100%;
+				height: auto;
+				background: #eaeaea;
+				border: 1px solid #e5e5e5;
+				border-radius: 8px;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="mainView" class="view">
+			<bbp-viewer id="mainViewer" hidden aria-label="BBP image preview"></bbp-viewer>
+			<img id="mainImage" hidden alt="Image preview" />
+		</div>
+		<div id="maskedView" class="view">
+			<bbp-viewer id="maskedViewer" hidden mask-only aria-label="Masked image preview"></bbp-viewer>
+			<img id="maskedImage" hidden alt="Masked image preview" />
+		</div>
+		<script type="module" src="/src/bridge.ts"></script>
+	</body>
+</html>

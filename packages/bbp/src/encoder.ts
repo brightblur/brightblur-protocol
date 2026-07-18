@@ -1,0 +1,187 @@
+/**
+ * BBP encoder (client-side, publish time).
+ *
+ * Takes the redacted base bytes (plaintext, from `renderBaseImage`) plus the
+ * set of protected regions and intersections, seals each entity's body — with the
+ * bounding box now INSIDE the AEAD (the opacity change, format.md §5) — CBOR-
+ * encodes the shuffled Payload (format.md §4), and embeds it in a JUMBF box
+ * inside the selected image carrier.
+ *
+ * This slice REUSES the existing `@brightblur/crypto` envelopes verbatim:
+ *   - a `region` entity is `encrypt(body, [groupPub, uploaderPub])` →
+ *     `{ ciphertext, wrappedKeys }`, i.e. BBP's exact DEK-plus-wraps shape (a fresh
+ *     content key seals the body; TWO hybrid wraps release it — one to the tagged
+ *     group's epoch key, one to the uploader's own account key, format.md §8). Either
+ *     wrap alone recovers the DEK, so the uploader keeps access to the regions in their
+ *     own photo without ever holding the group key. `wraps` is `[group, uploader]`, a
+ *     constant count that leaks no audience size. (The bare `bbpEncode` overload still
+ *     accepts a region with no uploader key and then emits a single wrap.)
+ *   - an `intersection` entity uses the N-party split-key construction:
+ *     `K = share[0] ⊕ ... ⊕ share[n]`, with one independently wrapped share per
+ *     recipient group.
+ * The shared Rust crypto core generates the key shares. The X-Wing profile and
+ * anonymous wrap construction are unchanged.
+ */
+
+import { combineKey, encrypt, encryptWithContentKey, splitKey } from '@brightblur/crypto';
+import { cborEncode, type CborValue } from './cbor';
+import { embedBbpPayload } from './container';
+import {
+	BBP_VERSION,
+	type BbpEncodeInput,
+	type BbpRegionInput,
+	type BbpIntersectionInput,
+	type BbpContainerEncodeInput,
+	type BbpEncodeContainerResult,
+	type EntityAcl,
+	type BoundingBox
+} from './types';
+
+interface CborEntity {
+	kind: string;
+	body: Uint8Array;
+	wraps: Uint8Array[];
+}
+
+function bboxToCbor(bbox: BoundingBox): CborValue {
+	// Fixed key order; values may be integer or fractional (float64) — both
+	// round-trip losslessly through the codec.
+	return { x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height };
+}
+
+/** Body plaintext = `{ bbox, landmarks?, epoch, pixels }` (format.md §5).
+ *  Exported so other seal paths build a region-entity body the same way
+ *  publish does (the bbox lives inside the AEAD, never a plaintext wire field). */
+export function encodeBody(bbox: BoundingBox, epoch: number, pixels: Uint8Array, landmarks?: Uint8Array): Uint8Array {
+	const body: { [k: string]: CborValue } = { bbox: bboxToCbor(bbox) };
+	if (landmarks) body.landmarks = landmarks;
+	body.epoch = epoch;
+	body.pixels = pixels;
+	return cborEncode(body);
+}
+
+function encodeIntersectionBody(
+	bbox: BoundingBox,
+	epochs: number[],
+	pixels: Uint8Array
+): Uint8Array {
+	return cborEncode({ bbox: bboxToCbor(bbox), epochs, pixels });
+}
+
+async function sealRegion(region: BbpRegionInput): Promise<CborEntity> {
+	const plaintext = encodeBody(region.bbox, region.epoch, region.pixels, region.landmarks);
+	// Seal the DEK to the tagged group's epoch key AND — when supplied — the
+	// uploader's own account key (the second wrap, §8). The wrap order is fixed:
+	// wraps[0] = group, wraps[1] = uploader. A viewer trial-decrypts each wrap; the
+	// AEAD tag decides which one is theirs, so either key alone opens the region.
+	const recipients = region.uploaderPublicKey
+		? [region.recipientPublicKey, region.uploaderPublicKey]
+		: [region.recipientPublicKey];
+	const sealed = await encrypt(plaintext, recipients);
+	// The content key is the entity DEK; ownership transfers to us. It is fully
+	// released via `wrappedKeys`, so wipe our copy immediately.
+	sealed.contentKey.fill(0);
+	return { kind: 'region', body: sealed.ciphertext, wraps: sealed.wrappedKeys };
+}
+
+async function sealIntersection(inter: BbpIntersectionInput): Promise<CborEntity> {
+	if (inter.recipients.length < 2) {
+		throw new Error('A BBP intersection requires at least two recipients');
+	}
+	const plaintext = encodeIntersectionBody(
+		inter.bbox,
+		inter.recipients.map(({ epoch }) => epoch),
+		inter.pixels
+	);
+	const shares = await splitKey(inter.recipients.length);
+	const K = combineKey(shares);
+	try {
+		const body = await encryptWithContentKey(plaintext, K);
+		const wraps = await Promise.all(
+			shares.map((share, index) => encrypt(share, inter.recipients[index].publicKey))
+		);
+		return { kind: 'intersection', body, wraps };
+	} finally {
+		K.fill(0);
+		for (const share of shares) share.fill(0);
+	}
+}
+
+/**
+ * Fisher–Yates shuffle using the platform CSPRNG (`crypto.getRandomValues`),
+ * never `Math.random`. format.md §4: entity order carries no meaning and must
+ * not correlate with anything.
+ */
+function shuffleInPlace<T>(items: T[]): void {
+	const rand = new Uint32Array(1);
+	for (let i = items.length - 1; i > 0; i--) {
+		crypto.getRandomValues(rand);
+		const j = rand[0] % (i + 1);
+		const tmp = items[i];
+		items[i] = items[j];
+		items[j] = tmp;
+	}
+}
+
+export async function bbpEncode(input: BbpEncodeInput): Promise<Uint8Array> {
+	const entities: CborEntity[] = [
+		...(await Promise.all(input.regions.map(sealRegion))),
+		...(await Promise.all(input.intersections.map(sealIntersection)))
+	];
+
+	shuffleInPlace(entities);
+
+	const payload: CborValue = {
+		v: input.version ?? BBP_VERSION,
+		entities: entities.map((e) => ({ kind: e.kind, body: e.body, wraps: e.wraps }))
+	};
+
+	return embedBbpPayload(input.base, cborEncode(payload));
+}
+
+/**
+ * Encode a BBP container AND emit the aligned per-entity ACL map (the publish +
+ * serve model). Reuses `sealRegion` / `sealIntersection` / the CSPRNG shuffle
+ * verbatim, but shuffles the entity AND its ACL descriptor together so each
+ * emitted {@link EntityAcl} `index` points at that entity's slot in the
+ * container payload's `entities` array. A caller may persist the returned ACL
+ * entries alongside the container and omit unauthorized boxes before serving it.
+ */
+export async function bbpEncodeContainer(
+	input: BbpContainerEncodeInput
+): Promise<BbpEncodeContainerResult> {
+	type AclDraft =
+		| { kind: 'region'; groupId: string; epochGeneration: number }
+		| { kind: 'intersection'; groups: { groupId: string; epochGeneration: number }[] };
+	type Pair = { entity: CborEntity; acl: AclDraft };
+	const pairs: Pair[] = [
+		...(await Promise.all(
+			input.regions.map(async (region): Promise<Pair> => ({
+				entity: await sealRegion(region),
+				acl: { kind: 'region', groupId: region.groupId, epochGeneration: region.epoch }
+			}))
+		)),
+		...(await Promise.all(
+			input.intersections.map(async (ix): Promise<Pair> => ({
+				entity: await sealIntersection(ix),
+				acl: {
+					kind: 'intersection',
+					groups: ix.recipients.map(({ groupId, epoch }) => ({
+						groupId,
+						epochGeneration: epoch
+					}))
+				}
+			}))
+		))
+	];
+
+	shuffleInPlace(pairs);
+
+	const payload: CborValue = {
+		v: input.version ?? BBP_VERSION,
+		entities: pairs.map((p) => ({ kind: p.entity.kind, body: p.entity.body, wraps: p.entity.wraps }))
+	};
+	const entityAcls: EntityAcl[] = pairs.map((p, index) => ({ ...p.acl, index }) as EntityAcl);
+	const container = embedBbpPayload(input.base, cborEncode(payload));
+	return { container, entityAcls };
+}

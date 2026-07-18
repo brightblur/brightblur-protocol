@@ -1,0 +1,39 @@
+{
+	"name": "@brightblur/bbp",
+	"version": "0.1.0-alpha.1",
+	"description": "BrightBlur Protocol encoder, decoder, and image carrier bindings",
+	"license": "Apache-2.0",
+	"private": false,
+	"files": ["dist"],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/brightblur/brightblur-protocol.git",
+		"directory": "packages/bbp"
+	},
+	"homepage": "https://protocol.brightblur.app/spec/",
+	"bugs": { "url": "https://github.com/brightblur/brightblur-protocol/issues" },
+	"publishConfig": { "access": "public" },
+	"type": "module",
+	"types": "./dist/index.d.mts",
+	"exports": {
+		".": { "types": "./dist/index.d.mts", "import": "./dist/index.mjs" },
+		"./cbor": { "types": "./dist/cbor.d.mts", "import": "./dist/cbor.mjs" },
+		"./container": { "types": "./dist/container.d.mts", "import": "./dist/container.mjs" },
+		"./encoder": { "types": "./dist/encoder.d.mts", "import": "./dist/encoder.mjs" },
+		"./errors": { "types": "./dist/errors.d.mts", "import": "./dist/errors.mjs" },
+		"./types": { "types": "./dist/types.d.mts", "import": "./dist/types.mjs" }
+	},
+	"scripts": {
+		"build": "vp pack src/index.ts src/cbor.ts src/container.ts src/decoder.ts src/encoder.ts src/errors.ts src/types.ts --format esm --out-dir dist --dts --sourcemap",
+		"check": "tsc --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@brightblur/crypto": "workspace:^"
+	},
+	"devDependencies": {
+		"typescript": "catalog:",
+		"vite-plus": "catalog:",
+		"vitest": "catalog:"
+	}
+}

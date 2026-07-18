@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.build/
+rust/target/
+.swiftpm/
+.DS_Store
+*.xcodeproj/

@@ -1,0 +1,21 @@
+{
+	"name": "@brightblur/bbp-preview",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"scripts": {
+		"dev": "vp dev",
+		"build": "vp build",
+		"preview": "vp preview",
+		"check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@brightblur/bbp": "workspace:*",
+		"@brightblur/bbp-viewer": "workspace:*",
+		"@brightblur/crypto": "workspace:*"
+	},
+	"devDependencies": {
+		"typescript": "^5.9.3",
+		"vite-plus": "catalog:"
+	}
+}

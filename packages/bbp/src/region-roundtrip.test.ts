@@ -1,0 +1,88 @@
+import { generateKeypair } from '@brightblur/crypto';
+import { describe, expect, it } from 'vitest';
+import { bbpDecode } from './decoder';
+import { bbpEncode, bbpEncodeContainer } from './encoder';
+
+describe('BBP entities', () => {
+	it('encodes and opens a protected region', async () => {
+		const recipient = await generateKeypair();
+		const pixels = Uint8Array.of(1, 2, 3, 4);
+		const container = await bbpEncode({
+			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
+			regions: [{
+				bbox: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 },
+				epoch: 7,
+				pixels,
+				recipientPublicKey: recipient.publicKey
+			}],
+			intersections: []
+		});
+
+		const decoded = await bbpDecode(container, [recipient.privateKey]);
+
+		expect(decoded.regions).toHaveLength(1);
+		expect(decoded.regions[0]).toMatchObject({
+			kind: 'region',
+			bbox: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 },
+			epoch: 7,
+			pixels
+		});
+	});
+
+	it('opens an intersection only when every recipient key is available', async () => {
+		const recipients = await Promise.all([generateKeypair(), generateKeypair(), generateKeypair()]);
+		const pixels = Uint8Array.of(9, 8, 7, 6);
+		const container = await bbpEncode({
+			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
+			regions: [],
+			intersections: [{
+				bbox: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 },
+				pixels,
+				recipients: recipients.map(({ publicKey }, epoch) => ({ publicKey, epoch }))
+			}]
+		});
+
+		for (let missing = 0; missing < recipients.length; missing++) {
+			const keys = recipients
+				.filter((_, index) => index !== missing)
+				.map(({ privateKey }) => privateKey);
+			expect((await bbpDecode(container, keys)).intersections).toHaveLength(0);
+		}
+
+		const decoded = await bbpDecode(container, recipients.map(({ privateKey }) => privateKey));
+		expect(decoded.intersections).toHaveLength(1);
+		expect(decoded.intersections[0]).toMatchObject({
+			kind: 'intersection',
+			bbox: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 },
+			epochs: [0, 1, 2],
+			pixels
+		});
+	});
+
+	it('emits an ACL entry for every intersection recipient', async () => {
+		const recipients = await Promise.all([generateKeypair(), generateKeypair(), generateKeypair()]);
+		const { entityAcls } = await bbpEncodeContainer({
+			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
+			regions: [],
+			intersections: [{
+				bbox: { x: 0, y: 0, width: 1, height: 1 },
+				pixels: Uint8Array.of(1),
+				recipients: recipients.map(({ publicKey }, epoch) => ({
+					publicKey,
+					epoch,
+					groupId: `group-${epoch}`
+				}))
+			}]
+		});
+
+		expect(entityAcls).toEqual([{
+			kind: 'intersection',
+			index: 0,
+			groups: [
+				{ groupId: 'group-0', epochGeneration: 0 },
+				{ groupId: 'group-1', epochGeneration: 1 },
+				{ groupId: 'group-2', epochGeneration: 2 }
+			]
+		}]);
+	});
+});

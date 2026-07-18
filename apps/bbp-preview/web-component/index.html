@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="description" content="Use the framework-neutral BBP viewer web component with URLs, files, byte buffers, instance keys, or a page-wide keyring." />
+		<link rel="canonical" href="https://protocol.brightblur.app/web-component/" />
+		<link rel="stylesheet" href="/src/site.css" />
+		<title>Web component · BrightBlur Protocol</title>
+	</head>
+	<body>
+		<header class="site-header">
+			<a class="brand" href="/" aria-label="BrightBlur Protocol home"><svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" /><circle cx="64" cy="64" r="24" fill="currentColor" /></svg><span>BrightBlur Protocol</span></a>
+			<nav aria-label="Primary navigation"><a href="/demo/">Demo</a><a href="/spec/">Specification</a><a href="/web-component/" aria-current="page">Web component</a><a href="https://github.com/brightblur/brightblur-protocol" target="_blank" rel="noreferrer">GitHub ↗</a></nav>
+			<span class="header-version">@brightblur/bbp-viewer</span>
+		</header>
+
+		<main>
+			<header class="page-hero container">
+				<p class="eyebrow">Framework-neutral viewer</p>
+				<h1>BBP viewer web component</h1>
+				<p class="lede">The component accepts ordinary and BBP image sources. It displays the safe base and reveals regions opened by the supplied private keys.</p>
+				<div class="actions"><a class="button" href="https://github.com/brightblur/brightblur-protocol/tree/main/packages/bbp-viewer" target="_blank" rel="noreferrer">View source ↗</a><a class="button secondary" href="/demo/">Open the demo</a></div>
+			</header>
+
+			<div class="section">
+				<div class="container docs-layout">
+					<nav class="toc" aria-label="On this page"><strong>On this page</strong><a href="#install">Install</a><a href="#source">Image sources</a><a href="#keys">Private keys</a><a href="#shared">Shared keyring</a><a href="#attributes">Attributes</a><a href="#events">Events</a><a href="#frameworks">Frameworks</a><a href="#adapter">Carrier adapters</a><a href="#native">Native Swift</a><a href="#security">Security</a></nav>
+
+					<article class="prose">
+						<section id="install"><p class="eyebrow">01 / start</p><h2>Install and register</h2><pre><code>npm install @brightblur/bbp-viewer</code></pre><pre><code>&lt;script type="module"&gt;
+  import '@brightblur/bbp-viewer';
+&lt;/script&gt;
+
+&lt;bbp-viewer src="/photos/example.bbp.jpg"&gt;&lt;/bbp-viewer&gt;</code></pre><p>Importing the package registers <code>&lt;bbp-viewer&gt;</code>. The element works in plain HTML and in frameworks that support custom elements.</p></section>
+
+						<section id="source"><p class="eyebrow">02 / files and URLs</p><h2>Image sources</h2><p>The <code>src</code> attribute accepts a URL string. Remote resources such as S3 or R2 must allow the site's origin through CORS.</p><pre><code>&lt;bbp-viewer
+  src="https://images.example.com/example.bbp.jpg"&gt;
+&lt;/bbp-viewer&gt;</code></pre><p>Use the property for a browser <code>File</code>, <code>Blob</code>, <code>URL</code>, <code>ArrayBuffer</code>, or <code>Uint8Array</code>.</p><pre><code>const viewer = document.querySelector('bbp-viewer');
+
+input.addEventListener('change', () =&gt; {
+  viewer.src = input.files?.[0] ?? null;
+});</code></pre><div class="callout"><strong>CORS matters for remote files.</strong> Loading the image in an ordinary <code>&lt;img&gt;</code> is not enough: the component fetches its bytes so it can parse the BBP payload.</div></section>
+
+						<section id="keys"><p class="eyebrow">03 / instance access</p><h2>Instance keys</h2><p>The property accepts strings, <code>Uint8Array</code>, or <code>ArrayBuffer</code>. Strings may be 64-character hexadecimal or base64. Assigning keys triggers a new local render.</p><pre><code>const viewer = document.querySelector('bbp-viewer');
+
+viewer.privateKeys = [
+  firstPrivateKey,
+  secondPrivateKey
+];
+
+viewer.clearKeys();</code></pre><p>An explicit instance key list overrides the shared page keyring until <code>useSharedPrivateKeys()</code> is called.</p></section>
+
+						<section id="shared"><p class="eyebrow">04 / page-wide access</p><h2>Shared keys</h2><p>The shared keyring updates connected viewers and provides the default keys for viewers added later.</p><pre><code>import {
+  setBbpViewerPrivateKeys,
+  clearBbpViewerPrivateKeys
+} from '@brightblur/bbp-viewer';
+
+setBbpViewerPrivateKeys([firstKey, secondKey]);
+
+// Return an overridden instance to the shared keyring.
+viewer.useSharedPrivateKeys();
+
+// Remove page-wide keys.
+clearBbpViewerPrivateKeys();</code></pre><p>The keyring is module-local browser memory. It does not persist keys, synchronise tabs, or upload anything.</p></section>
+
+						<section id="attributes"><p class="eyebrow">05 / declarative API</p><h2>Attributes and properties</h2><div class="table-wrap"><table><thead><tr><th>Name</th><th>Kind</th><th>Purpose</th></tr></thead><tbody><tr><td><code>src</code></td><td>Attribute or property</td><td>URL string as an attribute; URL, Blob, File, ArrayBuffer, or Uint8Array as a property.</td></tr><tr><td><code>private-keys</code></td><td>Attribute</td><td>A JSON array of hex or base64 key strings. Prefer the property when keys are already in JavaScript.</td></tr><tr><td><code>privateKeys</code></td><td>Property</td><td>Instance-specific private keys.</td></tr><tr><td><code>source</code></td><td>Property</td><td>Alias for <code>src</code>.</td></tr><tr><td><code>mask-only</code></td><td>Boolean attribute</td><td>Show only the undeciphered safe base.</td></tr><tr><td><code>reveal-only</code></td><td>Boolean attribute</td><td>Show only the image recomposed with available keys.</td></tr><tr><td><code>compare</code></td><td>Boolean attribute</td><td>Overlay the recomposed image and safe base with an accessible comparison slider.</td></tr></tbody></table></div><pre><code>&lt;bbp-viewer
+  src="/photos/example.bbp.jpg"
+  private-keys='["base64-private-key"]'&gt;
+&lt;/bbp-viewer&gt;</code></pre><p>Embedding secrets in HTML can expose them to page source, logs, extensions, and analytics. The property or shared keyring is usually the safer integration.</p></section>
+
+						<section id="events"><p class="eyebrow">06 / lifecycle</p><h2>Rendering events</h2><p><code>bbp-rendered</code> fires after a successful render. For BBP files it reports the version, number of opened entities, total entity count, and accessible metadata. N-party intersections report an <code>epochs</code> array.</p><pre><code>viewer.addEventListener('bbp-rendered', (event) =&gt; {
+  console.log(event.detail);
+  // {
+  //   version: 1,
+  //   openedEntities: 2,
+  //   entityCount: 4,
+  //   entities: [
+  //     { kind: 'region', bbox, epoch: 3 },
+  //     { kind: 'intersection', bbox, epochs: [3, 7, 2] }
+  //   ]
+  // }
+});
+
+viewer.addEventListener('bbp-error', (event) =&gt; {
+  console.error(event.detail.error);
+});</code></pre><p>A normal image reports <code>kind: 'normal'</code> and renders identically in both panes.</p></section>
+
+						<section id="frameworks"><p class="eyebrow">07 / frameworks</p><h2>Framework integration</h2><p>Use the web component directly where possible. Add a wrapper only for framework-specific behaviour that the component does not provide.</p><h3>React</h3><pre><code>// Set non-string properties through a ref.
+const viewer = viewerRef.current;
+viewer.src = file;
+viewer.privateKeys = keys;</code></pre><h3>Svelte</h3><p>Svelte assigns these values to the element's properties. Changes to <code>file</code> or <code>keys</code> update the viewer reactively.</p><pre><code>&lt;script&gt;
+  import '@brightblur/bbp-viewer';
+
+  let { file, keys } = $props();
+&lt;/script&gt;
+
+&lt;bbp-viewer
+  src={file}
+  privateKeys={keys}
+&gt;&lt;/bbp-viewer&gt;</code></pre></section>
+
+						<section id="adapter"><p class="eyebrow">08 / custom carriers</p><h2>Carrier adapter</h2><p>The payload and cryptography do not change between carriers. An adapter recognises the base format and adds, extracts, or removes one ancillary JUMBF binding.</p><pre><code>type CarrierAdapter = {
+  detect(bytes: Uint8Array): boolean;
+  embed(base: Uint8Array, jumbf: Uint8Array): Uint8Array;
+  extract(file: Uint8Array): Uint8Array | null;
+  strip(file: Uint8Array): Uint8Array;
+};</code></pre><ol><li>Implement structural detection from bytes.</li><li>Embed the unchanged JUMBF superbox at an ancillary location.</li><li>Extract only payloads with the BBP UUID.</li><li>Strip only the BBP binding while preserving a decodable safe base.</li><li>Add positive, negative, unrelated-metadata, and embed/extract/strip round-trip tests.</li><li>Add the carrier to public detection and dispatch.</li></ol><p>Current adapters are in <a href="https://github.com/brightblur/brightblur-protocol/blob/main/packages/bbp/src/container.ts" target="_blank" rel="noreferrer"><code>packages/bbp/src/container.ts</code> ↗</a>.</p></section>
+
+						<section id="native"><p class="eyebrow">09 / Apple platforms</p><h2>Native macOS viewer</h2><p>The repository includes a native macOS example app built with SwiftUI and AppKit. It parses JPEG, WebP, PNG, and HEIF carriers in Swift and calls the Rust crypto core through its C ABI.</p><pre><code>pnpm build:macos-app
+pnpm test:macos</code></pre><p><a href="https://github.com/brightblur/brightblur-protocol/tree/main/apps/bbp-preview-macos" target="_blank" rel="noreferrer">Open the macOS example app ↗</a></p></section>
+
+						<section id="security"><p class="eyebrow">10 / operational boundary</p><h2>Security notes</h2><ul><li>Private keys stay in browser memory, but the host page still controls its JavaScript environment.</li><li>Serve integrations over HTTPS and keep third-party scripts to a minimum.</li><li>Do not place private keys in URLs, storage, analytics fields, or server-rendered markup.</li><li>Use sensible limits before accepting large or adversarial files.</li><li>The protocol is still a draft and has not completed an independent security audit.</li></ul></section>
+					</article>
+				</div>
+			</div>
+		</main>
+
+		<footer class="site-footer"><div class="container"><div class="footer-brand"><svg class="brand-mark" viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="52" fill="none" stroke="currentColor" stroke-width="12" /><circle cx="64" cy="64" r="24" fill="currentColor" /></svg><span>BrightBlur Protocol</span></div><p><a href="/spec/">Specification</a> · <a href="/demo/">reference app</a> · <a href="https://github.com/brightblur/brightblur-protocol" target="_blank" rel="noreferrer">GitHub ↗</a></p></div></footer>
+		<script type="module" src="/src/site.ts"></script>
+	</body>
+</html>
