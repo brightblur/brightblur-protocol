@@ -100,6 +100,17 @@ assert.match(pagesConfig, /"pages_build_output_dir": "\.\/apps\/bbp-preview\/dis
 const deployment = readFileSync(resolve(root, 'docs/deployment.md'), 'utf8');
 assert.match(deployment, /protocol\.brightblur\.app/);
 
+const rootReadme = readFileSync(resolve(root, 'README.md'), 'utf8');
+assert.match(rootReadme, /npm install @brightblur\/bbp-viewer@next/);
+for (const packageName of packageNames) {
+	const packageReadme = readFileSync(resolve(root, `packages/${packageName}/README.md`), 'utf8');
+	assert.match(
+		packageReadme,
+		new RegExp(`npm install @brightblur/${packageName}@next`),
+		`${packageName} README must install the current prerelease from the next tag`
+	);
+}
+
 const format = readFileSync(resolve(root, 'docs/format.md'), 'utf8');
 assert.match(format, /## Normative language/);
 assert.match(format, /### 4\.1 Top-level payload/);
@@ -155,6 +166,8 @@ assert.match(siteHome, /https:\/\/protocol\.brightblur\.app\//);
 assert.match(siteHome, /href="\/demo\/"/);
 assert.match(siteHome, /href="\/spec\/"/);
 assert.match(siteHome, /href="\/web-component\/"/);
+assert.match(siteHome, /npm install @brightblur\/bbp-viewer@next/);
+assert.match(siteWebComponent, /npm install @brightblur\/bbp-viewer@next/);
 assert.match(siteWebComponent, /apps\/bbp-preview-macos/);
 assert.match(siteSpec, /docs\/format\.md/);
 assert.match(siteSpec, /Decoder behaviour/);
