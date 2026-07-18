@@ -11,6 +11,7 @@ import {
 	subscribeToBbpViewerPrivateKeys,
 	type BbpPrivateKey
 } from './keyring';
+import { defaultViewerPanelRule } from './view-mode';
 
 export { clearBbpViewerPrivateKeys, setBbpViewerPrivateKeys } from './keyring';
 export type { BbpPrivateKey } from './keyring';
@@ -324,7 +325,7 @@ const componentStyle = `
 	}
 
 	:host([mask-only]:not([compare])) .panel:first-of-type { display: none; }
-	:host([reveal-only]:not([compare])) .panel:last-of-type { display: none; }
+	${defaultViewerPanelRule}
 `;
 
 export class BbpViewerElement extends HTMLElement {

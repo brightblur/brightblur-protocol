@@ -74,10 +74,12 @@ key material is not exposed in the DOM.
 
 ## Presentation
 
-By default the component shows the image recomposed with available keys and the
-undeciphered safe base. Add `compare` to place them in a draggable comparison
-slider, or use `reveal-only` or `mask-only` to show one pane:
+By default the component shows only the image recomposed with available keys.
+Add `compare` to place it beside the undeciphered safe base in a draggable
+comparison slider, or use `mask-only` to show only the safe base. The
+`reveal-only` attribute remains as an explicit spelling of the default mode.
 
 ```html
+<bbp-viewer src="/photo.bbp.jpg"></bbp-viewer>
 <bbp-viewer src="/photo.bbp.jpg" compare></bbp-viewer>
 ```
