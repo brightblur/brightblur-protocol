@@ -54,16 +54,21 @@ Do not push the release tag before npm Trusted Publishing is configured: a
 
 ## Cloudflare Pages
 
-The site is configured for the Cloudflare Pages project `brightblur-protocol`,
-which has already been created in the BrightBlur Cloudflare account:
+Create the site as a Git-connected Cloudflare Pages project named
+`brightblur-protocol` in the BrightBlur Cloudflare account:
 
 - Root directory: `/`
-- Build command: `pnpm build:site`
+- Build command: `pnpm build:pages`
 - Build output directory: `apps/bbp-preview/dist`
 - Production branch: `main`
+- Environment variable: `PNPM_VERSION=10.33.0`
+- Environment variable: `NODE_VERSION=22`
 
-For automatic Git deployments, connect the GitHub repository
-`brightblur/brightblur-protocol` to Pages. Otherwise, deploy the built output:
+Connect the GitHub repository `brightblur/brightblur-protocol` when creating the
+project. `build:pages` pins the Rust toolchain and installs a checksum-verified
+`wasm-pack` binary before building the packages and static site.
+
+For an exceptional manual deployment, build and upload the output directly:
 
 ```sh
 pnpm dlx wrangler pages deploy apps/bbp-preview/dist --project-name brightblur-protocol --branch main
