@@ -132,6 +132,16 @@ const siteStyles = readFileSync(resolve(root, 'apps/bbp-preview/src/site.css'), 
 const site = [siteHome, siteDemo, siteSpec, siteWebComponent, siteStyles].join('\n');
 const siteScript = readFileSync(resolve(root, 'apps/bbp-preview/src/main.ts'), 'utf8');
 const viewerSource = readFileSync(resolve(root, 'packages/bbp-viewer/src/index.ts'), 'utf8');
+assert.match(
+	siteDemo,
+	/<bbp-viewer id="bbpViewer" compare style="--bbp-reveal-position: 31%"/,
+	'the seeded comparison must start between the two faces'
+);
+assert.match(
+	viewerSource,
+	/getComputedStyle\(this\)\.getPropertyValue\('--bbp-reveal-position'\)/,
+	'the comparison range must adopt a host-configured starting position'
+);
 const imageSourceIndex = siteDemo.indexOf('<div class="compact-file">');
 const safeBaseControlsIndex = siteDemo.indexOf('<section class="safe-base-controls');
 const loadedKeysIndex = siteDemo.indexOf('<details class="advanced-details" open>');
