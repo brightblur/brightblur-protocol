@@ -2,6 +2,7 @@ import { generateKeypair } from '@brightblur/crypto';
 import { describe, expect, it } from 'vitest';
 import { bbpDecode } from './decoder';
 import { bbpEncode, bbpEncodeContainer, bbpEncodeLowLevel } from './encoder';
+import type { BbpEncodeInput } from './types';
 
 describe('BBP entities', () => {
 	it('encodes and opens a protected region', async () => {
@@ -119,6 +120,22 @@ describe('BBP entities', () => {
 		const decoded = await bbpDecode(container, [recipient.privateKey]);
 		expect(decoded.regions).toHaveLength(1);
 		expect(decoded.entityCount).toBe(2);
+	});
+
+	it('requires the uploader recovery wrap on the conforming authoring API', async () => {
+		const recipient = await generateKeypair();
+		const missingUploader = {
+			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
+			regions: [{
+				bbox: { x: 0, y: 0, width: 1, height: 1 },
+				epoch: 0,
+				pixels: Uint8Array.of(1),
+				recipientPublicKey: recipient.publicKey
+			}],
+			intersections: []
+		} as unknown as BbpEncodeInput;
+
+		await expect(bbpEncode(missingUploader)).rejects.toThrow('uploader');
 	});
 
 	it('rejects an entity transplanted onto a different safe base', async () => {

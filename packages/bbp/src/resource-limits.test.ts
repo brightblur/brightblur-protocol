@@ -36,6 +36,27 @@ describe('BBP resource limits', () => {
 		await expect(bbpDecode(containerWith([]), keys)).rejects.toThrow('private-key limit');
 	});
 
+	it('rejects malformed candidate private-key lengths', async () => {
+		await expect(bbpDecode(containerWith([]), [new Uint8Array(31)])).rejects.toThrow('exactly 32 bytes');
+	});
+
+	it('stops anonymous recipient trials at the global attempt budget', async () => {
+		const entity = {
+			kind: 'region',
+			body: new Uint8Array(),
+			wraps: Array.from({ length: 16 }, () => new Uint8Array())
+		};
+		const keys = Array.from({ length: 32 }, () => new Uint8Array(32));
+		await expect(bbpDecode(containerWith(Array(9).fill(entity)), keys)).rejects.toThrow(
+			'unwrap-attempt limit'
+		);
+	});
+
+	it('rejects unknown outer entity kinds', async () => {
+		const entity = { kind: 'future-kind', body: new Uint8Array(), wraps: [new Uint8Array()] };
+		await expect(bbpDecode(containerWith([entity]), [])).rejects.toThrow('unsupported entity kind');
+	});
+
 	it('rejects more than 256 entities before authoring crypto work', async () => {
 		const regions = Array.from({ length: 257 }, () => ({
 			bbox: { x: 0, y: 0, width: 1, height: 1 },
@@ -44,5 +65,18 @@ describe('BBP resource limits', () => {
 			recipientPublicKey: new Uint8Array(1216)
 		}));
 		await expect(bbpEncode({ base: jpegBase, regions, intersections: [] })).rejects.toThrow('entity limit');
+	});
+
+	it('rejects invalid geometry before authoring crypto work', async () => {
+		await expect(bbpEncode({
+			base: jpegBase,
+			regions: [{
+				bbox: { x: 0.9, y: 0, width: 0.2, height: 1 },
+				epoch: 0,
+				pixels: Uint8Array.of(1),
+				recipientPublicKey: new Uint8Array(1216)
+			}],
+			intersections: []
+		})).rejects.toThrow('bounding box');
 	});
 });

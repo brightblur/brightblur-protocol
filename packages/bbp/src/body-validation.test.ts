@@ -28,4 +28,11 @@ describe('authenticated entity body validation', () => {
 			'safe-base hash'
 		);
 	});
+
+	it('rejects oversized decrypted pixel payloads', () => {
+		expect(() => decodeBodyLowLevel(cborEncode({
+			...validBody,
+			pixels: new Uint8Array(8 * 1024 * 1024 + 1)
+		}))).toThrow('pixel payload');
+	});
 });

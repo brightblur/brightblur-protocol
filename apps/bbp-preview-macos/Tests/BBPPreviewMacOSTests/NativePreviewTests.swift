@@ -11,7 +11,12 @@ final class NativePreviewTests: XCTestCase {
 
 	private func box(_ type: String, _ content: [UInt8]) -> [UInt8] {
 		let length = UInt32(content.count + 8)
-		return [UInt8(length >> 24), UInt8(length >> 16), UInt8(length >> 8), UInt8(length)]
+		return [
+			UInt8(truncatingIfNeeded: length >> 24),
+			UInt8(truncatingIfNeeded: length >> 16),
+			UInt8(truncatingIfNeeded: length >> 8),
+			UInt8(truncatingIfNeeded: length)
+		]
 			+ Array(type.utf8) + content
 	}
 
@@ -23,7 +28,11 @@ final class NativePreviewTests: XCTestCase {
 		let jumd = box("jumd", uuid + [0x03] + Array("brightblur.bbp".utf8) + [0])
 		let superbox = box("jumb", jumd + box("cbor", cbor))
 		let segmentLength = UInt16(superbox.count + 2)
-		return Data([0xff, 0xd8, 0xff, 0xeb, UInt8(segmentLength >> 8), UInt8(segmentLength)] + superbox + [0xff, 0xd9])
+		return Data([
+			0xff, 0xd8, 0xff, 0xeb,
+			UInt8(truncatingIfNeeded: segmentLength >> 8),
+			UInt8(truncatingIfNeeded: segmentLength)
+		] + superbox + [0xff, 0xd9])
 	}
 
 	func testNativeMnemonicDerivationMatchesRustVector() {
@@ -91,6 +100,30 @@ final class NativePreviewTests: XCTestCase {
 
 		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload))) { error in
 			XCTAssertTrue(error.localizedDescription.contains("too many items"))
+		}
+	}
+
+	func testNativeReaderRejectsExcessiveEntityCounts() {
+		let entities = [0x99, 0x01, 0x01] + Array(repeating: UInt8(0xa0), count: 257)
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + entities
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload))) { error in
+			XCTAssertTrue(error.localizedDescription.contains("entity limit"))
+		}
+	}
+
+	func testNativeReaderRejectsExcessiveWrapCounts() {
+		let entity = [
+			0xa3,
+			0x64, 0x6b, 0x69, 0x6e, 0x64,
+			0x66, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e,
+			0x64, 0x62, 0x6f, 0x64, 0x79, 0x40,
+			0x65, 0x77, 0x72, 0x61, 0x70, 0x73, 0x91
+		] + Array(repeating: UInt8(0x40), count: 17)
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x81] + entity
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload))) { error in
+			XCTAssertTrue(error.localizedDescription.contains("wrap limit"))
 		}
 	}
 
