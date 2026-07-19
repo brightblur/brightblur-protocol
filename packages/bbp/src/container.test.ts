@@ -67,6 +67,14 @@ describe('BBP carrier bindings', () => {
 		expect(stripBbpPayload(extended)).toEqual(base);
 	});
 
+	it.each(cases)('replaces an existing %s BBP payload', (_carrier, base) => {
+		const first = embedBbpPayload(base, Uint8Array.of(1));
+		const replaced = embedBbpPayload(first, Uint8Array.of(2));
+
+		expect(extractBbpPayload(replaced)).toEqual(Uint8Array.of(2));
+		expect(stripBbpPayload(replaced)).toEqual(base);
+	});
+
 	it('fragments large JPEG payloads across APP11 segments', () => {
 		const largePayload = new Uint8Array(70_000);
 		largePayload.fill(0x42);
