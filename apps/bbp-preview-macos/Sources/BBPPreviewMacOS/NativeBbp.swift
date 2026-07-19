@@ -102,6 +102,7 @@ private struct NativeByteReader {
 private struct NativeCborDecoder {
 	private static let maximumBytes = 20 * 1024 * 1024
 	private static let maximumCollectionItems = 10_000
+	private static let maximumSafeInteger: UInt64 = 9_007_199_254_740_991
 	private var reader: NativeByteReader
 
 	init(_ data: Data) { reader = NativeByteReader(data) }
@@ -135,8 +136,16 @@ private struct NativeCborDecoder {
 
 		let argument = try readArgument(additional)
 		switch major {
-		case 0: return .number(Double(argument))
-		case 1: return .number(-1 - Double(argument))
+		case 0:
+			guard argument <= Self.maximumSafeInteger else {
+				throw NativeBbpError.malformed("CBOR integer exceeds the safe-integer range.")
+			}
+			return .number(Double(argument))
+		case 1:
+			guard argument < Self.maximumSafeInteger else {
+				throw NativeBbpError.malformed("CBOR integer exceeds the safe-integer range.")
+			}
+			return .number(-1 - Double(argument))
 		case 2: return .bytes(Data(try reader.readBytes(try checkedByteCount(argument))))
 		case 3:
 			let bytes = try reader.readBytes(try checkedByteCount(argument))
@@ -320,7 +329,7 @@ enum NativeBbpReader {
 
 	private static func protocolInteger(_ value: NativeCborValue?) -> Int? {
 		guard let value = number(value), value >= 0, value.rounded(.towardZero) == value,
-			  value <= Double(Int.max) else { return nil }
+			  value <= 9_007_199_254_740_991 else { return nil }
 		return Int(value)
 	}
 
