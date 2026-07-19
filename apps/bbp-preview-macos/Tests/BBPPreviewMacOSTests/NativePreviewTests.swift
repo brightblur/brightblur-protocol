@@ -55,6 +55,19 @@ final class NativePreviewTests: XCTestCase {
 		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload)))
 	}
 
+	func testNativeReaderRejectsDuplicateMapKeys() {
+		let payload = [0xa3, 0x61, 0x76, 0x01, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x80]
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload)))
+	}
+
+	func testNativeReaderRejectsMalformedOuterEntities() {
+		let malformedEntity = [0xa1, 0x64] + Array("kind".utf8) + [0x66] + Array("region".utf8)
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x81] + malformedEntity
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload)))
+	}
+
 	func testFixtureStaysMaskedUntilNativeKeysAreLoaded() throws {
 		let fixtureURL = try XCTUnwrap(Bundle.module.url(
 			forResource: "native-fixture",
