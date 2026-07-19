@@ -8,7 +8,6 @@ import {
 	bbp_encrypt_wrap,
 	bbp_generate_deterministic_keypair,
 	bbp_generate_keypair,
-	bbp_matches_trial_tag,
 	bbp_random_bytes,
 	bbp_sha256,
 	bbp_split_key
@@ -36,11 +35,6 @@ export interface Keypair {
 export interface MultiGroupCiphertext {
 	ciphertext: Uint8Array;
 	wrappedKeys: Uint8Array[];
-}
-
-/** Options controlling how a wrap envelope is produced. */
-export interface EncryptOptions {
-	trialTag?: boolean;
 }
 
 function decodeKeypair(encoded: Uint8Array): Keypair {
@@ -115,21 +109,18 @@ export async function generateEpochKeypair(): Promise<Keypair> {
 /** Encrypt data for one or more recipients using the Rust/WASM envelope core. */
 export async function encrypt(
 	data: Uint8Array,
-	publicKey: Uint8Array,
-	opts?: EncryptOptions
+	publicKey: Uint8Array
 ): Promise<Uint8Array>;
 export async function encrypt(
 	data: Uint8Array,
-	publicKeys: Uint8Array[],
-	opts?: EncryptOptions
+	publicKeys: Uint8Array[]
 ): Promise<MultiGroupCiphertext>;
 export async function encrypt(
 	data: Uint8Array,
-	keyOrKeys: Uint8Array | Uint8Array[],
-	opts?: EncryptOptions
+	keyOrKeys: Uint8Array | Uint8Array[]
 ): Promise<Uint8Array | MultiGroupCiphertext> {
 	if (!Array.isArray(keyOrKeys)) {
-		return bbp_encrypt_wrap(data, keyOrKeys, opts?.trialTag === true);
+		return bbp_encrypt_wrap(data, keyOrKeys);
 	}
 	if (keyOrKeys.length === 0) {
 		throw new Error('At least one public key is required for multi-group encryption');
@@ -140,7 +131,7 @@ export async function encrypt(
 		const ciphertext = await bbp_encrypt_content(data, contentKey);
 		const wrappedKeys: Uint8Array[] = [];
 		for (const publicKey of keyOrKeys) {
-			wrappedKeys.push(await bbp_encrypt_wrap(contentKey, publicKey, opts?.trialTag === true));
+			wrappedKeys.push(await bbp_encrypt_wrap(contentKey, publicKey));
 		}
 		return { ciphertext, wrappedKeys };
 	} finally {
@@ -185,14 +176,6 @@ export async function decrypt(
 	} finally {
 		contentKey.fill(0);
 	}
-}
-
-/** Test a trial tag without opening the wrap body. */
-export async function matchesTrialTag(
-	envelope: Uint8Array,
-	privateKey: Uint8Array
-): Promise<boolean> {
-	return bbp_matches_trial_tag(envelope, privateKey);
 }
 
 export async function wrapEpochKey(

@@ -14,7 +14,6 @@ blake2 = "0.10"
 getrandom = { version = "0.4", features = ["wasm_js"] }
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 hkdf = "0.13"
-hmac = "0.13"
 hybrid-array = "0.4"
 sha2 = "0.11"
 wasm-bindgen = "0.2.117"

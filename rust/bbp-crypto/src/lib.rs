@@ -11,7 +11,6 @@ use blake2::{
     Blake2bVar,
 };
 use hkdf::Hkdf;
-use hmac::{Hmac, KeyInit as HmacKeyInit, Mac};
 use hybrid_array::{Array, ArrayN};
 use sha2::Sha256;
 use x_wing::{
@@ -36,12 +35,7 @@ pub const XWING_PUBLIC_KEY_BYTES: usize = 1216;
 pub const XWING_ENCAPSULATION_RANDOMNESS_BYTES: usize = 64;
 
 const WRAP_VERSION_PLAIN: u8 = 0x01;
-const WRAP_VERSION_TRIAL: u8 = 0x02;
-const TRIAL_NONCE_BYTES: usize = 16;
-const TRIAL_TAG_BYTES: usize = 16;
 const WRAP_KEK_INFO: &[u8] = b"brightblur-xwing-wrap-v1";
-const TRIAL_KEY_INFO: &[u8] = b"brightblur-xwing-trial-v1";
-const TRIAL_MARKER: &[u8] = b"brightblur-trial";
 const XWING_SEED_INFO: &[u8] = b"brightblur-xwing-seed-v1";
 const MASTER_SEED_SALT_INPUT: &[u8] = b"brightblur-encryption-key-v2";
 const MASTER_SEED_SALT_BYTES: usize = 16;
@@ -242,38 +236,6 @@ fn derive_wrap_key(shared_secret: &[u8], xwing_ciphertext: &[u8]) -> Result<[u8;
     Ok(key)
 }
 
-fn derive_trial_tag(
-    shared_secret: &[u8],
-    xwing_ciphertext: &[u8],
-    trial_nonce: &[u8],
-) -> Result<[u8; TRIAL_TAG_BYTES], Error> {
-    let mut key = [0u8; 32];
-    Hkdf::<Sha256>::new(Some(xwing_ciphertext), shared_secret)
-        .expand(TRIAL_KEY_INFO, &mut key)
-        .map_err(|_| Error::KeyDerivation)?;
-
-    let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|_| Error::KeyDerivation)?;
-    mac.update(TRIAL_MARKER);
-    mac.update(trial_nonce);
-    let digest = mac.finalize().into_bytes();
-    key.zeroize();
-
-    let mut tag = [0u8; TRIAL_TAG_BYTES];
-    tag.copy_from_slice(&digest[..TRIAL_TAG_BYTES]);
-    Ok(tag)
-}
-
-fn constant_time_equal(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut difference = 0u8;
-    for (left, right) in a.iter().zip(b) {
-        difference |= left ^ right;
-    }
-    difference == 0
-}
-
 fn encrypt_secretbox_parts(plaintext: &[u8], key_bytes: &[u8]) -> Result<Vec<u8>, Error> {
     if key_bytes.len() != 32 {
         return Err(Error::InvalidPrivateKey);
@@ -385,7 +347,7 @@ pub fn random_bytes_vec(length: usize) -> Result<Vec<u8>, Error> {
 }
 
 /// Seal data into the BBP X-Wing wrap envelope.
-pub fn encrypt_wrap(data: &[u8], public_key: &[u8], trial_tag: bool) -> Result<Vec<u8>, Error> {
+pub fn encrypt_wrap(data: &[u8], public_key: &[u8]) -> Result<Vec<u8>, Error> {
     let key = EncapsulationKey::try_from(public_key).map_err(|_| Error::InvalidPublicKey)?;
     let randomness_bytes = Zeroizing::new(random_bytes::<XWING_ENCAPSULATION_RANDOMNESS_BYTES>()?);
     let randomness: ArrayN<u8, 64> = Array::from(*randomness_bytes);
@@ -396,56 +358,11 @@ pub fn encrypt_wrap(data: &[u8], public_key: &[u8], trial_tag: bool) -> Result<V
     let kek = Zeroizing::new(derive_wrap_key(&*shared, xwing_ciphertext)?);
     let body = encrypt_secretbox_parts(data, &*kek)?;
 
-    let mut envelope = Vec::with_capacity(
-        1 + if trial_tag {
-            TRIAL_NONCE_BYTES + TRIAL_TAG_BYTES
-        } else {
-            0
-        } + XWING_CIPHERTEXT_BYTES
-            + body.len(),
-    );
-    if trial_tag {
-        let trial_nonce = random_bytes::<TRIAL_NONCE_BYTES>()?;
-        let tag = derive_trial_tag(&*shared, xwing_ciphertext, &trial_nonce)?;
-        envelope.push(WRAP_VERSION_TRIAL);
-        envelope.extend_from_slice(&trial_nonce);
-        envelope.extend_from_slice(&tag);
-    } else {
-        envelope.push(WRAP_VERSION_PLAIN);
-    }
+    let mut envelope = Vec::with_capacity(1 + XWING_CIPHERTEXT_BYTES + body.len());
+    envelope.push(WRAP_VERSION_PLAIN);
     envelope.extend_from_slice(xwing_ciphertext);
     envelope.extend_from_slice(&body);
     Ok(envelope)
-}
-
-/// Cheaply test a trial-tagged wrap without opening its body.
-pub fn matches_trial_tag(envelope: &[u8], private_key: &[u8]) -> Result<bool, Error> {
-    if envelope.is_empty() {
-        return Err(Error::InvalidEnvelope);
-    }
-    if envelope[0] != WRAP_VERSION_TRIAL {
-        return Ok(false);
-    }
-    let trial_nonce_offset = 1;
-    let trial_tag_offset = trial_nonce_offset + TRIAL_NONCE_BYTES;
-    let ciphertext_offset = trial_tag_offset + TRIAL_TAG_BYTES;
-    let nonce_offset = ciphertext_offset + XWING_CIPHERTEXT_BYTES;
-    if envelope.len() < nonce_offset + SECRETBOX_NONCE_BYTES + SECRETBOX_MAC_BYTES {
-        return Err(Error::InvalidEnvelope);
-    }
-    let shared = Zeroizing::new(decapsulate_xwing(
-        &envelope[ciphertext_offset..nonce_offset],
-        private_key,
-    )?);
-    let expected = derive_trial_tag(
-        &*shared,
-        &envelope[ciphertext_offset..nonce_offset],
-        &envelope[trial_nonce_offset..trial_tag_offset],
-    )?;
-    Ok(constant_time_equal(
-        &expected,
-        &envelope[trial_tag_offset..ciphertext_offset],
-    ))
 }
 
 /// Encrypt a `nonce || secretbox_ciphertext` body with a 32-byte content key.
@@ -490,22 +407,16 @@ pub fn decapsulate_xwing(ciphertext: &[u8], private_key: &[u8]) -> Result<[u8; 3
 /// Open one BBP wrap envelope.
 ///
 /// Version 1 is `version || xwing_ct || nonce || secretbox_ciphertext`.
-/// Version 2 adds the 16-byte trial nonce and 16-byte trial tag before the
-/// X-Wing ciphertext. Trial tags are an optimization for the caller; AEAD
-/// authentication remains the authority for whether a key opens a wrap.
 pub fn decrypt_wrap(envelope: &[u8], private_key: &[u8]) -> Result<Vec<u8>, Error> {
     if envelope.is_empty() {
         return Err(Error::InvalidEnvelope);
     }
 
-    let (ciphertext_offset, nonce_offset) = match envelope[0] {
-        WRAP_VERSION_PLAIN => (1, 1 + XWING_CIPHERTEXT_BYTES),
-        WRAP_VERSION_TRIAL => (
-            1 + TRIAL_NONCE_BYTES + TRIAL_TAG_BYTES,
-            1 + TRIAL_NONCE_BYTES + TRIAL_TAG_BYTES + XWING_CIPHERTEXT_BYTES,
-        ),
-        _ => return Err(Error::UnknownEnvelopeVersion),
-    };
+    if envelope[0] != WRAP_VERSION_PLAIN {
+        return Err(Error::UnknownEnvelopeVersion);
+    }
+    let ciphertext_offset = 1;
+    let nonce_offset = 1 + XWING_CIPHERTEXT_BYTES;
     let body_offset = nonce_offset + SECRETBOX_NONCE_BYTES;
     if envelope.len() < body_offset + SECRETBOX_MAC_BYTES {
         return Err(Error::InvalidEnvelope);
@@ -637,7 +548,7 @@ mod tests {
         let public_key = DecapsulationKey::from(private_key)
             .encapsulation_key()
             .to_bytes();
-        let plain = encrypt_wrap(b"test", public_key.as_slice(), false).unwrap();
+        let plain = encrypt_wrap(b"test", public_key.as_slice()).unwrap();
         let mut former_trial = Vec::with_capacity(plain.len() + 32);
         former_trial.push(0x02);
         former_trial.extend_from_slice(&[0u8; 32]);

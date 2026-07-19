@@ -357,37 +357,23 @@ KEK = HKDF-SHA-256(
 )
 ```
 
-The wrapped plaintext is a 32-byte DEK or intersection share. BBP defines two
-envelope encodings:
+The wrapped plaintext is a 32-byte DEK or intersection share. BBP defines one
+envelope encoding:
 
 ```text
 0x01 || ct[1120] || nonce[24] || ciphertext || tag[16]
-
-0x02 || trial_nonce[16] || trial_tag[16] ||
-        ct[1120] || nonce[24] || ciphertext || tag[16]
 ```
 
-Version `0x02` adds an optional rejection hint. Derive `trial_key` with the same
-HKDF inputs but info `"brightblur-xwing-trial-v1"`, then compute:
-
-```text
-trial_tag = first16(HMAC-SHA-256(
-  trial_key,
-  "brightblur-trial" || trial_nonce
-))
-```
-
-The trial nonce MUST be random for every envelope. The comparison MUST be
-constant-time. A trial-tag match is only an optimisation; successful
-XSalsa20-Poly1305 authentication remains the authority for whether a key opens
-the wrap.
+Envelope versions other than `0x01` MUST be rejected. An earlier experimental
+trial-tag envelope was removed before BBP v1 because it still required X-Wing
+decapsulation and did not materially reduce anonymous recipient-trial cost.
 
 Wraps carry no recipient ID, public-key fingerprint, or stable hint. Viewers
 trial-decrypt candidate private keys. Encoders MUST create a fresh X-Wing
 encapsulation for every recipient of every entity; reusing `ct` would create a
 linkability tag.
 
-The X-Wing ciphertext is bound into both HKDF derivations as the salt. The
+The X-Wing ciphertext is bound into the HKDF derivation as the salt. The
 current construction and its recipient-anonymity and robustness claims still
 require independent cryptographic review; conformance to these bytes is not a
 substitute for that audit.

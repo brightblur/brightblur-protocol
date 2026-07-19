@@ -3,7 +3,7 @@ use wasm_bindgen::prelude::*;
 use crate::{
     decrypt_content, decrypt_wrap, derive_master_seed, encapsulate_deterministic, encrypt_content,
     encrypt_wrap, generate_deterministic_keypair, generate_keypair, keypair_from_xwing_seed,
-    matches_trial_tag, random_bytes_vec, sha256, split_key, Error,
+    random_bytes_vec, sha256, split_key, Error,
 };
 
 fn error(error: Error) -> JsValue {
@@ -46,22 +46,13 @@ pub fn bbp_derive_master_seed(mnemonic: &[u8]) -> Result<Vec<u8>, JsValue> {
 }
 
 #[wasm_bindgen]
-pub fn bbp_encrypt_wrap(
-    data: &[u8],
-    public_key: &[u8],
-    trial_tag: bool,
-) -> Result<Vec<u8>, JsValue> {
-    encrypt_wrap(data, public_key, trial_tag).map_err(error)
+pub fn bbp_encrypt_wrap(data: &[u8], public_key: &[u8]) -> Result<Vec<u8>, JsValue> {
+    encrypt_wrap(data, public_key).map_err(error)
 }
 
 #[wasm_bindgen]
 pub fn bbp_decrypt_wrap(envelope: &[u8], private_key: &[u8]) -> Result<Vec<u8>, JsValue> {
     decrypt_wrap(envelope, private_key).map_err(error)
-}
-
-#[wasm_bindgen]
-pub fn bbp_matches_trial_tag(envelope: &[u8], private_key: &[u8]) -> Result<bool, JsValue> {
-    matches_trial_tag(envelope, private_key).map_err(error)
 }
 
 #[wasm_bindgen]

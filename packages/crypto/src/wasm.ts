@@ -6,7 +6,6 @@ import init, {
 	bbp_encrypt_wrap as rustEncryptWrap,
 	bbp_generate_deterministic_keypair as rustGenerateDeterministicKeypair,
 	bbp_generate_keypair as rustGenerateKeypair,
-	bbp_matches_trial_tag as rustMatchesTrialTag,
 	bbp_random_bytes as rustRandomBytes,
 	bbp_sha256 as rustSha256,
 	bbp_split_key as rustSplitKey,
@@ -61,11 +60,10 @@ export async function bbp_encrypt_content(
 
 export async function bbp_encrypt_wrap(
 	data: Uint8Array,
-	publicKey: Uint8Array,
-	trialTag: boolean
+	publicKey: Uint8Array
 ): Promise<Uint8Array> {
 	await ready;
-	return rustEncryptWrap(data, publicKey, trialTag);
+	return rustEncryptWrap(data, publicKey);
 }
 
 export async function bbp_generate_deterministic_keypair(
@@ -78,14 +76,6 @@ export async function bbp_generate_deterministic_keypair(
 export async function bbp_generate_keypair(): Promise<Uint8Array> {
 	await ready;
 	return rustGenerateKeypair();
-}
-
-export async function bbp_matches_trial_tag(
-	envelope: Uint8Array,
-	privateKey: Uint8Array
-): Promise<boolean> {
-	await ready;
-	return rustMatchesTrialTag(envelope, privateKey);
 }
 
 export async function bbp_random_bytes(length: number): Promise<Uint8Array> {
