@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cborEncode } from './cbor';
 import { detectBbpCarrier, embedBbpPayload } from './container';
 import { bbpDecode } from './decoder';
+import { bbpEncode } from './encoder';
 
 const jpegBase = Uint8Array.of(0xff, 0xd8, 0xff, 0xd9);
 
@@ -33,5 +34,15 @@ describe('BBP resource limits', () => {
 	it('rejects more than 32 candidate private keys', async () => {
 		const keys = Array.from({ length: 33 }, () => new Uint8Array(32));
 		await expect(bbpDecode(containerWith([]), keys)).rejects.toThrow('private-key limit');
+	});
+
+	it('rejects more than 256 entities before authoring crypto work', async () => {
+		const regions = Array.from({ length: 257 }, () => ({
+			bbox: { x: 0, y: 0, width: 1, height: 1 },
+			epoch: 0,
+			pixels: Uint8Array.of(1),
+			recipientPublicKey: new Uint8Array(1216)
+		}));
+		await expect(bbpEncode({ base: jpegBase, regions, intersections: [] })).rejects.toThrow('entity limit');
 	});
 });

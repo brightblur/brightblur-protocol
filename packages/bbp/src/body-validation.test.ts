@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cborEncode } from './cbor';
-import { decodeBody } from './decoder';
+import { decodeBodyLowLevel } from './decoder';
 
 const validBody = {
 	bbox: { x: 0, y: 0, width: 1, height: 1 },
@@ -16,15 +16,15 @@ describe('authenticated entity body validation', () => {
 		{ x: 0.5, y: 0, width: 0.51, height: 1 },
 		{ x: 0, y: 0.5, width: 1, height: 0.51 }
 	])('rejects invalid normalised geometry %#', (bbox) => {
-		expect(() => decodeBody(cborEncode({ ...validBody, bbox }))).toThrow('bounding box');
+		expect(() => decodeBodyLowLevel(cborEncode({ ...validBody, bbox }))).toThrow('bounding box');
 	});
 
 	it.each([-1, 1.5])('rejects invalid epochs (%s)', (epoch) => {
-		expect(() => decodeBody(cborEncode({ ...validBody, epoch }))).toThrow('epoch');
+		expect(() => decodeBodyLowLevel(cborEncode({ ...validBody, epoch }))).toThrow('epoch');
 	});
 
 	it('requires an exact SHA-256 safe-base hash', () => {
-		expect(() => decodeBody(cborEncode({ ...validBody, baseHash: new Uint8Array(31) }))).toThrow(
+		expect(() => decodeBodyLowLevel(cborEncode({ ...validBody, baseHash: new Uint8Array(31) }))).toThrow(
 			'safe-base hash'
 		);
 	});
