@@ -117,10 +117,9 @@ private struct NativeCborDecoder {
 			switch additional {
 			case 20: return .boolean(false)
 			case 21: return .boolean(true)
-			case 22, 23: return .null
-			case 26:
-				let value = UInt32(try reader.readUInt32())
-				return .number(Double(Float(bitPattern: value)))
+				case 22, 23: return .null
+				case 26:
+					throw NativeBbpError.malformed("CBOR binary32 numbers are not part of the BBP profile.")
 			case 27:
 				return .number(Double(bitPattern: try reader.readUInt64()))
 			default: throw NativeBbpError.malformed("Unsupported CBOR simple value.")
@@ -143,14 +142,17 @@ private struct NativeCborDecoder {
 			let count = try checkedCount(argument)
 			for _ in 0..<count { values.append(try decodeValue(depth: depth + 1)) }
 			return .array(values)
-		case 5:
-			var values: [String: NativeCborValue] = [:]
+			case 5:
+				var values: [String: NativeCborValue] = [:]
 			let count = try checkedCount(argument)
 			for _ in 0..<count {
-				guard case .text(let key) = try decodeValue(depth: depth + 1) else {
+					guard case .text(let key) = try decodeValue(depth: depth + 1) else {
 					throw NativeBbpError.malformed("BBP metadata maps must use text keys.")
-				}
-				values[key] = try decodeValue(depth: depth + 1)
+					}
+					guard values[key] == nil else {
+						throw NativeBbpError.malformed("BBP metadata contains a duplicate map key.")
+					}
+					values[key] = try decodeValue(depth: depth + 1)
 			}
 			return .map(values)
 		default: throw NativeBbpError.malformed("Unsupported CBOR value in BBP metadata.")
@@ -160,10 +162,22 @@ private struct NativeCborDecoder {
 	private mutating func readArgument(_ additional: UInt8) throws -> UInt64 {
 		switch additional {
 		case 0...23: return UInt64(additional)
-		case 24: return UInt64(try reader.readByte())
-		case 25: return try reader.readUInt16()
-		case 26: return try reader.readUInt32()
-		case 27: return try reader.readUInt64()
+			case 24:
+				let value = UInt64(try reader.readByte())
+				guard value >= 24 else { throw NativeBbpError.malformed("CBOR argument does not use its shortest head.") }
+				return value
+			case 25:
+				let value = try reader.readUInt16()
+				guard value > UInt8.max else { throw NativeBbpError.malformed("CBOR argument does not use its shortest head.") }
+				return value
+			case 26:
+				let value = try reader.readUInt32()
+				guard value > UInt16.max else { throw NativeBbpError.malformed("CBOR argument does not use its shortest head.") }
+				return value
+			case 27:
+				let value = try reader.readUInt64()
+				guard value > UInt32.max else { throw NativeBbpError.malformed("CBOR argument does not use its shortest head.") }
+				return value
 		default: throw NativeBbpError.malformed("Indefinite-length CBOR is not supported.")
 		}
 	}
@@ -200,17 +214,22 @@ enum NativeBbpReader {
 			throw NativeBbpError.malformed("BBP payload does not contain a valid entity list.")
 		}
 
-		let entities = rawEntities.compactMap { raw -> NativeBbpEntity? in
+		var entities: [NativeBbpEntity] = []
+		for raw in rawEntities {
 			guard case .map(let entity) = raw,
 				  case .text(let kind) = entity["kind"],
 				  case .bytes(let body) = entity["body"],
-				  case .array(let rawWraps) = entity["wraps"] else { return nil }
-			let wraps = rawWraps.compactMap { rawWrap -> Data? in
-				guard case .bytes(let wrap) = rawWrap else { return nil }
-				return wrap
+				  case .array(let rawWraps) = entity["wraps"] else {
+				throw NativeBbpError.malformed("BBP payload contains a malformed outer entity.")
 			}
-			guard wraps.count == rawWraps.count else { return nil }
-			return NativeBbpEntity(kind: kind, body: body, wraps: wraps)
+			var wraps: [Data] = []
+			for rawWrap in rawWraps {
+				guard case .bytes(let wrap) = rawWrap else {
+					throw NativeBbpError.malformed("BBP payload contains a malformed recipient wrap.")
+				}
+				wraps.append(wrap)
+			}
+			entities.append(NativeBbpEntity(kind: kind, body: body, wraps: wraps))
 		}
 		let safeBase = stripBinding(bytes, carrier: carrier, superbox: superbox)
 		let safeBaseHash = Data(SHA256.hash(data: Data(safeBase)))

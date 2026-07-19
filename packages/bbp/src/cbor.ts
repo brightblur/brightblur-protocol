@@ -192,15 +192,11 @@ function decodeAt(bytes: Uint8Array, pos: number, depth = 0): [CborValue, number
 	pos += 1;
 
 	// Major type 7: simple values (false/true/null) and floats.
-	if (major === 7) {
+		if (major === 7) {
 		if (ai === 20) return [false, pos];
 		if (ai === 21) return [true, pos];
 		if (ai === 22 || ai === 23) return [null, pos]; // null / undefined → null
-		if (ai === 26) {
-			ensureAvailable(bytes, pos, 4);
-			const f = new DataView(bytes.buffer, bytes.byteOffset + pos, 4).getFloat32(0, false);
-			return [f, pos + 4];
-		}
+			if (ai === 26) throw new CborDecodeError('binary32 numbers are not part of the BBP profile', 'NON_CANONICAL');
 		if (ai === 27) {
 			ensureAvailable(bytes, pos, 8);
 			const f = new DataView(bytes.buffer, bytes.byteOffset + pos, 8).getFloat64(0, false);
