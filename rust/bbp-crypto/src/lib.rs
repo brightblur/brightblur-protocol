@@ -72,6 +72,9 @@ pub struct BbpBuffer {
 
 /// C ABI for native hosts. Returns 0 on success and a negative error code on
 /// failure. The returned buffer must be released with `bbp_free_buffer`.
+///
+/// # Safety
+/// All pointers must be valid for their stated lengths. `out` must be writable.
 #[cfg(not(target_arch = "wasm32"))]
 #[no_mangle]
 pub unsafe extern "C" fn bbp_decrypt_wrap(
@@ -103,6 +106,9 @@ pub unsafe extern "C" fn bbp_decrypt_wrap(
 
 /// C ABI for opening the `nonce || secretbox_ciphertext` body with a recovered
 /// 32-byte content key.
+///
+/// # Safety
+/// All pointers must be valid for their stated lengths. `out` must be writable.
 #[cfg(not(target_arch = "wasm32"))]
 #[no_mangle]
 pub unsafe extern "C" fn bbp_decrypt_content(
@@ -133,6 +139,9 @@ pub unsafe extern "C" fn bbp_decrypt_content(
 }
 
 /// C ABI for deriving the legacy 96-byte Argon2id master seed.
+///
+/// # Safety
+/// `mnemonic_ptr` must be valid for `mnemonic_len` bytes and `out` must be writable.
 #[cfg(not(target_arch = "wasm32"))]
 #[no_mangle]
 pub unsafe extern "C" fn bbp_derive_master_seed(
@@ -160,6 +169,9 @@ pub unsafe extern "C" fn bbp_derive_master_seed(
 }
 
 /// C ABI for generating the deterministic X-Wing keypair from a master seed.
+///
+/// # Safety
+/// `master_seed_ptr` must be valid for `master_seed_len` bytes and `out` must be writable.
 #[cfg(not(target_arch = "wasm32"))]
 #[no_mangle]
 pub unsafe extern "C" fn bbp_generate_deterministic_keypair(
@@ -187,6 +199,9 @@ pub unsafe extern "C" fn bbp_generate_deterministic_keypair(
 }
 
 /// Release a buffer returned by `bbp_decrypt_wrap`.
+///
+/// # Safety
+/// `buffer` must be an allocation returned by this library that has not already been freed.
 #[cfg(not(target_arch = "wasm32"))]
 #[no_mangle]
 pub unsafe extern "C" fn bbp_free_buffer(buffer: BbpBuffer) {
