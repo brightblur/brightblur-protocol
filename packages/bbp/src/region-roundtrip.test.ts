@@ -102,4 +102,28 @@ describe('BBP entities', () => {
 
 		await expect(bbpDecode(container, [recipient.privateKey])).rejects.toThrow('unsupported payload version');
 	});
+
+	it('rejects an entity transplanted onto a different safe base', async () => {
+		const recipient = await generateKeypair();
+		const base = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x03, 0x01, 0xff, 0xd9);
+		const container = await bbpEncode({
+			base,
+			regions: [{
+				bbox: { x: 0, y: 0, width: 1, height: 1 },
+				epoch: 1,
+				pixels: Uint8Array.of(1),
+				recipientPublicKey: recipient.publicKey
+			}],
+			intersections: []
+		});
+		const transplanted = new Uint8Array(container);
+		for (let index = 2; index < transplanted.length - 4; index++) {
+			if (transplanted[index] === 0xff && transplanted[index + 1] === 0xe0) {
+				transplanted[index + 4] ^= 0xff;
+				break;
+			}
+		}
+
+		await expect(bbpDecode(transplanted, [recipient.privateKey])).rejects.toThrow('safe base hash');
+	});
 });
