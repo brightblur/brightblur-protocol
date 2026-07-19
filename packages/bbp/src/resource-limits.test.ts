@@ -90,6 +90,20 @@ describe('BBP resource limits', () => {
 		await expect(bbpEncode({ base: jpegBase, regions, intersections: [] })).rejects.toThrow('entity limit');
 	});
 
+	it('rejects aggregate authoring input beyond the container budget', async () => {
+		const regions = Array.from({ length: 4 }, () => ({
+			bbox: { x: 0, y: 0, width: 1, height: 1 },
+			epoch: 0,
+			pixels: new Uint8Array(8 * 1024 * 1024),
+			recipientPublicKey: new Uint8Array(1216),
+			uploaderPublicKey: new Uint8Array(1216)
+		}));
+
+		await expect(bbpEncode({ base: jpegBase, regions, intersections: [] })).rejects.toThrow(
+			'aggregate byte limit'
+		);
+	}, 30_000);
+
 	it('rejects invalid geometry before authoring crypto work', async () => {
 		await expect(bbpEncode({
 			base: jpegBase,
