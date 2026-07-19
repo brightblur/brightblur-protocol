@@ -21,7 +21,7 @@ use xsalsa20poly1305::{
     aead::{Aead, KeyInit},
     Key, Nonce, XSalsa20Poly1305,
 };
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
@@ -292,8 +292,8 @@ fn encrypt_secretbox_parts(plaintext: &[u8], key_bytes: &[u8]) -> Result<Vec<u8>
 
 /// Generate a random X-Wing keypair as `public_key || private_seed`.
 pub fn generate_keypair() -> Result<Vec<u8>, Error> {
-    let private_key = random_bytes::<XWING_PRIVATE_KEY_BYTES>()?;
-    keypair_from_xwing_seed(&private_key)
+    let private_key = Zeroizing::new(random_bytes::<XWING_PRIVATE_KEY_BYTES>()?);
+    keypair_from_xwing_seed(&*private_key)
 }
 
 /// Generate an X-Wing keypair from its raw 32-byte private seed.
@@ -301,13 +301,13 @@ pub fn keypair_from_xwing_seed(seed: &[u8]) -> Result<Vec<u8>, Error> {
     if seed.len() != XWING_PRIVATE_KEY_BYTES {
         return Err(Error::InvalidPrivateKey);
     }
-    let mut private_key = [0u8; XWING_PRIVATE_KEY_BYTES];
+    let mut private_key = Zeroizing::new([0u8; XWING_PRIVATE_KEY_BYTES]);
     private_key.copy_from_slice(seed);
-    let key = DecapsulationKey::from(private_key);
+    let key = DecapsulationKey::from(*private_key);
     let public_key = key.encapsulation_key().to_bytes();
     let mut result = Vec::with_capacity(XWING_PUBLIC_KEY_BYTES + XWING_PRIVATE_KEY_BYTES);
     result.extend_from_slice(public_key.as_slice());
-    result.extend_from_slice(&private_key);
+    result.extend_from_slice(&*private_key);
     Ok(result)
 }
 
@@ -316,22 +316,21 @@ pub fn generate_deterministic_keypair(master_seed: &[u8]) -> Result<Vec<u8>, Err
     if master_seed.len() != MASTER_SEED_BYTES {
         return Err(Error::InvalidPrivateKey);
     }
-    let mut private_key = [0u8; XWING_PRIVATE_KEY_BYTES];
+    let mut private_key = Zeroizing::new([0u8; XWING_PRIVATE_KEY_BYTES]);
     Hkdf::<Sha256>::new(None, master_seed)
-        .expand(XWING_SEED_INFO, &mut private_key)
+        .expand(XWING_SEED_INFO, &mut *private_key)
         .map_err(|_| Error::KeyDerivation)?;
-    let result = keypair_from_xwing_seed(&private_key)?;
-    private_key.zeroize();
+    let result = keypair_from_xwing_seed(&*private_key)?;
     Ok(result)
 }
 
 /// Derive BBP's legacy 96-byte master seed using the frozen Argon2id profile.
 pub fn derive_master_seed(mnemonic: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut salt = [0u8; MASTER_SEED_SALT_BYTES];
+    let mut salt = Zeroizing::new([0u8; MASTER_SEED_SALT_BYTES]);
     let mut hasher = Blake2bVar::new(MASTER_SEED_SALT_BYTES).map_err(|_| Error::KeyDerivation)?;
     hasher.update(MASTER_SEED_SALT_INPUT);
     hasher
-        .finalize_variable(&mut salt)
+        .finalize_variable(&mut *salt)
         .map_err(|_| Error::KeyDerivation)?;
 
     let params = Params::new(
@@ -343,9 +342,13 @@ pub fn derive_master_seed(mnemonic: &[u8]) -> Result<Vec<u8>, Error> {
     .map_err(|_| Error::KeyDerivation)?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     let mut seed = vec![0u8; MASTER_SEED_BYTES];
-    argon2
-        .hash_password_into(mnemonic, &salt, &mut seed)
-        .map_err(|_| Error::KeyDerivation)?;
+    if argon2
+        .hash_password_into(mnemonic, &*salt, &mut seed)
+        .is_err()
+    {
+        seed.zeroize();
+        return Err(Error::KeyDerivation);
+    }
     Ok(seed)
 }
 
@@ -373,6 +376,9 @@ pub fn sha256(bytes: &[u8]) -> [u8; 32] {
 
 /// Generate arbitrary cryptographically secure random bytes for the WASM adapter.
 pub fn random_bytes_vec(length: usize) -> Result<Vec<u8>, Error> {
+    if length > 1024 * 1024 {
+        return Err(Error::InvalidShareCount);
+    }
     let mut bytes = vec![0u8; length];
     getrandom::fill(&mut bytes).map_err(|_| Error::Randomness)?;
     Ok(bytes)
@@ -381,14 +387,14 @@ pub fn random_bytes_vec(length: usize) -> Result<Vec<u8>, Error> {
 /// Seal data into the BBP X-Wing wrap envelope.
 pub fn encrypt_wrap(data: &[u8], public_key: &[u8], trial_tag: bool) -> Result<Vec<u8>, Error> {
     let key = EncapsulationKey::try_from(public_key).map_err(|_| Error::InvalidPublicKey)?;
-    let randomness: ArrayN<u8, 64> =
-        Array::from(random_bytes::<XWING_ENCAPSULATION_RANDOMNESS_BYTES>()?);
+    let randomness_bytes = Zeroizing::new(random_bytes::<XWING_ENCAPSULATION_RANDOMNESS_BYTES>()?);
+    let randomness: ArrayN<u8, 64> = Array::from(*randomness_bytes);
     let (xwing_ciphertext, shared_secret) = key.encapsulate_deterministic(&randomness);
     let xwing_ciphertext = xwing_ciphertext.as_slice();
-    let mut shared = [0u8; 32];
+    let mut shared = Zeroizing::new([0u8; 32]);
     shared.copy_from_slice(shared_secret.as_slice());
-    let mut kek = derive_wrap_key(&shared, xwing_ciphertext)?;
-    let body = encrypt_secretbox_parts(data, &kek)?;
+    let kek = Zeroizing::new(derive_wrap_key(&*shared, xwing_ciphertext)?);
+    let body = encrypt_secretbox_parts(data, &*kek)?;
 
     let mut envelope = Vec::with_capacity(
         1 + if trial_tag {
@@ -400,7 +406,7 @@ pub fn encrypt_wrap(data: &[u8], public_key: &[u8], trial_tag: bool) -> Result<V
     );
     if trial_tag {
         let trial_nonce = random_bytes::<TRIAL_NONCE_BYTES>()?;
-        let tag = derive_trial_tag(&shared, xwing_ciphertext, &trial_nonce)?;
+        let tag = derive_trial_tag(&*shared, xwing_ciphertext, &trial_nonce)?;
         envelope.push(WRAP_VERSION_TRIAL);
         envelope.extend_from_slice(&trial_nonce);
         envelope.extend_from_slice(&tag);
@@ -409,8 +415,6 @@ pub fn encrypt_wrap(data: &[u8], public_key: &[u8], trial_tag: bool) -> Result<V
     }
     envelope.extend_from_slice(xwing_ciphertext);
     envelope.extend_from_slice(&body);
-    shared.zeroize();
-    kek.zeroize();
     Ok(envelope)
 }
 
@@ -429,9 +433,12 @@ pub fn matches_trial_tag(envelope: &[u8], private_key: &[u8]) -> Result<bool, Er
     if envelope.len() < nonce_offset + SECRETBOX_NONCE_BYTES + SECRETBOX_MAC_BYTES {
         return Err(Error::InvalidEnvelope);
     }
-    let shared = decapsulate_xwing(&envelope[ciphertext_offset..nonce_offset], private_key)?;
+    let shared = Zeroizing::new(decapsulate_xwing(
+        &envelope[ciphertext_offset..nonce_offset],
+        private_key,
+    )?);
     let expected = derive_trial_tag(
-        &shared,
+        &*shared,
         &envelope[ciphertext_offset..nonce_offset],
         &envelope[trial_nonce_offset..trial_tag_offset],
     )?;
@@ -448,7 +455,7 @@ pub fn encrypt_content(plaintext: &[u8], content_key: &[u8]) -> Result<Vec<u8>, 
 
 /// Generate independently random 32-byte shares for an N-party intersection.
 pub fn split_key(share_count: usize) -> Result<Vec<u8>, Error> {
-    if share_count < 2 {
+    if !(2..=16).contains(&share_count) {
         return Err(Error::InvalidShareCount);
     }
     let byte_count = share_count
@@ -466,9 +473,9 @@ pub fn decapsulate_xwing(ciphertext: &[u8], private_key: &[u8]) -> Result<[u8; 3
         return Err(Error::InvalidCiphertext);
     }
 
-    let mut secret_key = [0u8; XWING_PRIVATE_KEY_BYTES];
+    let mut secret_key = Zeroizing::new([0u8; XWING_PRIVATE_KEY_BYTES]);
     secret_key.copy_from_slice(private_key);
-    let key = DecapsulationKey::from(secret_key);
+    let key = DecapsulationKey::from(*secret_key);
 
     let mut ciphertext_array = [0u8; XWING_CIPHERTEXT_BYTES];
     ciphertext_array.copy_from_slice(ciphertext);
@@ -477,7 +484,6 @@ pub fn decapsulate_xwing(ciphertext: &[u8], private_key: &[u8]) -> Result<[u8; 3
 
     let mut result = [0u8; 32];
     result.copy_from_slice(shared.as_slice());
-    secret_key.zeroize();
     Ok(result)
 }
 
@@ -511,15 +517,12 @@ pub fn decrypt_wrap(envelope: &[u8], private_key: &[u8]) -> Result<Vec<u8>, Erro
     let nonce = &envelope[nonce_offset..nonce_end];
     let body = &envelope[body_offset..];
 
-    let mut shared = decapsulate_xwing(xwing_ciphertext, private_key)?;
-    let mut kek = [0u8; 32];
-    Hkdf::<Sha256>::new(Some(xwing_ciphertext), &shared)
-        .expand(WRAP_KEK_INFO, &mut kek)
+    let shared = Zeroizing::new(decapsulate_xwing(xwing_ciphertext, private_key)?);
+    let mut kek = Zeroizing::new([0u8; 32]);
+    Hkdf::<Sha256>::new(Some(xwing_ciphertext), &*shared)
+        .expand(WRAP_KEK_INFO, &mut *kek)
         .map_err(|_| Error::KeyDerivation)?;
-    let plaintext = decrypt_secretbox_parts(nonce, body, &kek);
-    shared.zeroize();
-    kek.zeroize();
-    plaintext
+    decrypt_secretbox_parts(nonce, body, &*kek)
 }
 
 /// Decrypt the BBP `nonce || secretbox_ciphertext` body with a content key.
@@ -643,5 +646,10 @@ mod tests {
     fn generates_n_party_intersection_shares() {
         assert_eq!(split_key(3).unwrap().len(), 96);
         assert_eq!(split_key(1), Err(Error::InvalidShareCount));
+    }
+
+    #[test]
+    fn rejects_excessive_intersection_share_counts() {
+        assert_eq!(split_key(17), Err(Error::InvalidShareCount));
     }
 }

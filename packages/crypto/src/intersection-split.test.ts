@@ -16,6 +16,10 @@ describe('splitKey', () => {
 		expect(shares.every((share) => share.byteLength === 32)).toBe(true);
 	});
 
+	it('rejects more shares than one BBP entity may carry', async () => {
+		await expect(splitKey(17)).rejects.toThrow('between 2 and 16');
+	});
+
 	it('produces two distinct halves within a single call', async () => {
 		// XOR of two identical halves is all-zeros, which would leak the content
 		// key rather than protect it — the halves within one call must differ.

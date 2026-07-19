@@ -545,6 +545,8 @@ export class BbpViewerElement extends HTMLElement {
 	private async render(): Promise<void> {
 		const generation = ++this.renderGeneration;
 		const source = this.sourceValue;
+		const transientKeys: Uint8Array[] = [];
+		const decryptedBuffers: Uint8Array[] = [];
 		if (!source) {
 			this.clearCanvases();
 			this.setStatus('Choose a BBP image to begin.', 'neutral');
@@ -579,7 +581,12 @@ export class BbpViewerElement extends HTMLElement {
 				throw new Error('Viewer exceeds the candidate private-key limit');
 			}
 			const keys = configuredKeys.map(toPrivateKeyBytes);
+			transientKeys.push(...keys);
 			const decoded = await bbpDecode(bytes, keys);
+			decryptedBuffers.push(
+				...decoded.regions.map(({ pixels }) => pixels),
+				...decoded.intersections.map(({ pixels }) => pixels)
+			);
 			if (generation !== this.renderGeneration) return;
 			await this.renderDecoded(decoded, generation);
 			if (generation !== this.renderGeneration) return;
@@ -614,6 +621,8 @@ export class BbpViewerElement extends HTMLElement {
 			this.setStatus(message, 'error');
 			this.dispatchEvent(new CustomEvent('bbp-error', { bubbles: true, composed: true, detail: { error } }));
 		} finally {
+			for (const key of transientKeys) key.fill(0);
+			for (const buffer of decryptedBuffers) buffer.fill(0);
 			if (generation === this.renderGeneration) this.removeAttribute('aria-busy');
 		}
 	}
@@ -644,19 +653,29 @@ export class BbpViewerElement extends HTMLElement {
 		base.close();
 
 		const layers: BbpLayer[] = [];
-		for (const entity of [...decoded.regions, ...decoded.intersections]) {
-			const overlay = await decodeRaster(entity.pixels);
-			if (generation !== this.renderGeneration) {
+		try {
+			for (const entity of [...decoded.regions, ...decoded.intersections]) {
+				const overlay = await decodeRaster(entity.pixels);
+				if (generation !== this.renderGeneration) {
+					overlay.close();
+					return;
+				}
+				layers.push({ kind: entity.kind, image: rasterToRgba(overlay), bbox: entity.bbox });
 				overlay.close();
-				return;
 			}
-			layers.push({ kind: entity.kind, image: rasterToRgba(overlay), bbox: entity.bbox });
-			overlay.close();
-		}
 
-		paintRgba(this.baseCanvas, baseImage);
-		paintRgba(this.availableCanvas, compositeBbpImage(baseImage, layers));
-		this.emptyMessage.hidden = true;
+			paintRgba(this.baseCanvas, baseImage);
+			const composited = compositeBbpImage(baseImage, layers);
+			try {
+				paintRgba(this.availableCanvas, composited);
+			} finally {
+				composited.data.fill(0);
+			}
+			this.emptyMessage.hidden = true;
+		} finally {
+			baseImage.data.fill(0);
+			for (const layer of layers) layer.image.data.fill(0);
+		}
 	}
 }
 

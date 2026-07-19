@@ -83,7 +83,7 @@ final class PreviewModel: ObservableObject {
 			fileName = url.lastPathComponent
 			baseImage = image
 			previewImage = image
-			privateKeys = []
+			clearStoredPrivateKeys()
 			let inspection = try NativeBbpReader.inspect(data)
 			if inspection.isBbp {
 				state = NativePreviewState(
@@ -128,6 +128,10 @@ final class PreviewModel: ObservableObject {
 	}
 
 	func removeKey(_ id: UUID) {
+		if let index = privateKeys.firstIndex(where: { $0.id == id }), var data = privateKeys[index].data {
+			data.resetBytes(in: 0..<data.count)
+			privateKeys[index].data = data
+		}
 		privateKeys.removeAll { $0.id == id }
 		refreshKeys()
 	}
@@ -137,32 +141,16 @@ final class PreviewModel: ObservableObject {
 			previewImage = baseImage
 			return
 		}
-		let keys = privateKeys.prefix(NativeBbpReader.maximumCandidateKeys).compactMap { $0.data ?? NativeCrypto.privateKey(from: $0.value) }
+		var keys = privateKeys.prefix(NativeBbpReader.maximumCandidateKeys).compactMap { $0.data ?? NativeCrypto.privateKey(from: $0.value) }
+		defer {
+			for index in keys.indices { keys[index].resetBytes(in: 0..<keys[index].count) }
+		}
 		var unwrapAttempts = 0
 		let openedBodies = state.entities.compactMap { entity -> NativeBbpBody? in
 			if entity.kind == "intersection" {
-				guard entity.wraps.count >= 2 else { return nil }
-				let shares = entity.wraps.compactMap { openWrap($0, keys: keys, attempts: &unwrapAttempts) }
-				guard shares.count == entity.wraps.count,
-					  let contentKey = NativeCrypto.combineIntersectionShares(shares),
-					  let plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey) else { return nil }
-					guard let body = try? NativeBbpReader.decodeBody(plaintext, kind: entity.kind, wrapCount: entity.wraps.count),
-						  body.baseHash == state.safeBaseHash else { return nil }
-					return body
+				return openIntersectionBody(entity, keys: keys, attempts: &unwrapAttempts)
 			}
-			guard entity.kind == "region" else { return nil }
-			for wrap in entity.wraps {
-				guard let contentKey = openWrap(wrap, keys: keys, attempts: &unwrapAttempts),
-					  let plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey),
-					  let body = try? NativeBbpReader.decodeBody(
-						plaintext,
-						kind: entity.kind,
-						wrapCount: entity.wraps.count
-						  ),
-						  body.baseHash == state.safeBaseHash else { continue }
-				return body
-			}
-			return nil
+			return entity.kind == "region" ? openRegionBody(entity, keys: keys, attempts: &unwrapAttempts) : nil
 		}
 		state.openedEntities = openedBodies.count
 		previewImage = NativeImageCompositor.compose(base: baseImage, bodies: openedBodies)
@@ -175,6 +163,50 @@ final class PreviewModel: ObservableObject {
 			if let contentKey = NativeCrypto.decryptWrap(wrap, privateKey: key) { return contentKey }
 		}
 		return nil
+	}
+
+	private func openRegionBody(_ entity: NativeBbpEntity, keys: [Data], attempts: inout Int) -> NativeBbpBody? {
+		for wrap in entity.wraps {
+			guard var contentKey = openWrap(wrap, keys: keys, attempts: &attempts) else { continue }
+			defer { contentKey.resetBytes(in: 0..<contentKey.count) }
+			if let body = decryptBody(entity, contentKey: contentKey) { return body }
+		}
+		return nil
+	}
+
+	private func openIntersectionBody(_ entity: NativeBbpEntity, keys: [Data], attempts: inout Int) -> NativeBbpBody? {
+		guard entity.wraps.count >= 2 else { return nil }
+		var shares: [Data] = []
+		defer {
+			for index in shares.indices { shares[index].resetBytes(in: 0..<shares[index].count) }
+		}
+		for wrap in entity.wraps {
+			guard let share = openWrap(wrap, keys: keys, attempts: &attempts) else { return nil }
+			shares.append(share)
+		}
+		guard var contentKey = NativeCrypto.combineIntersectionShares(shares) else { return nil }
+		defer { contentKey.resetBytes(in: 0..<contentKey.count) }
+		return decryptBody(entity, contentKey: contentKey)
+	}
+
+	private func decryptBody(_ entity: NativeBbpEntity, contentKey: Data) -> NativeBbpBody? {
+		guard var plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey) else { return nil }
+		defer { plaintext.resetBytes(in: 0..<plaintext.count) }
+		guard let body = try? NativeBbpReader.decodeBody(
+			plaintext,
+			kind: entity.kind,
+			wrapCount: entity.wraps.count
+		), body.baseHash == state.safeBaseHash else { return nil }
+		return body
+	}
+
+	private func clearStoredPrivateKeys() {
+		for index in privateKeys.indices {
+			guard var data = privateKeys[index].data else { continue }
+			data.resetBytes(in: 0..<data.count)
+			privateKeys[index].data = data
+		}
+		privateKeys = []
 	}
 
 	private static func acceptableRaster(_ image: NSImage) -> Bool {

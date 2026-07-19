@@ -172,19 +172,17 @@ async function openIntersection(
 ): Promise<Uint8Array | null> {
 	if (wraps.length < 2) return null;
 	const shares: Uint8Array[] = [];
-	for (const wrap of wraps) {
-		const share = await trialUnwrap(wrap, keys, budget);
-		if (!share) {
-			for (const openedShare of shares) openedShare.fill(0);
-			return null;
-		}
-		shares.push(share);
-	}
-	const key = combineKey(shares);
+	let key: Uint8Array | undefined;
 	try {
+		for (const wrap of wraps) {
+			const share = await trialUnwrap(wrap, keys, budget);
+			if (!share) return null;
+			shares.push(share);
+		}
+		key = combineKey(shares);
 		return await decryptWithContentKey(body, key);
 	} finally {
-		key.fill(0);
+		key?.fill(0);
 		for (const share of shares) share.fill(0);
 	}
 }

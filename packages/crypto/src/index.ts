@@ -48,10 +48,14 @@ function decodeKeypair(encoded: Uint8Array): Keypair {
 	if (encoded.length !== expected) {
 		throw new Error(`Rust keypair has ${encoded.length} bytes; expected ${expected}`);
 	}
-	return {
-		publicKey: encoded.slice(0, XWING_PUBLIC_KEY_BYTES),
-		privateKey: encoded.slice(XWING_PUBLIC_KEY_BYTES)
-	};
+	try {
+		return {
+			publicKey: encoded.slice(0, XWING_PUBLIC_KEY_BYTES),
+			privateKey: encoded.slice(XWING_PUBLIC_KEY_BYTES)
+		};
+	} finally {
+		encoded.fill(0);
+	}
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -82,7 +86,12 @@ export function canonicaliseMnemonic(mnemonic: string): string {
 
 /** Derive the stable 96-byte master seed through the shared Rust core. */
 export async function deriveMasterSeed(mnemonic: string): Promise<Uint8Array> {
-	return bbp_derive_master_seed(new TextEncoder().encode(canonicaliseMnemonic(mnemonic)));
+	const encoded = new TextEncoder().encode(canonicaliseMnemonic(mnemonic));
+	try {
+		return await bbp_derive_master_seed(encoded);
+	} finally {
+		encoded.fill(0);
+	}
 }
 
 /** Generate a random X-Wing keypair using Rust/WASM. */
@@ -202,15 +211,17 @@ export async function unwrapEpochKey(
 
 /** Produce independently random 32-byte shares for an N-party intersection. */
 export async function splitKey(shareCount = 2): Promise<Uint8Array[]> {
-	if (!Number.isSafeInteger(shareCount) || shareCount < 2) {
-		throw new Error('An intersection requires at least two key shares');
+	if (!Number.isSafeInteger(shareCount) || shareCount < 2 || shareCount > 16) {
+		throw new Error('An intersection requires between 2 and 16 key shares');
 	}
 	const bytes = await bbp_split_key(shareCount);
-	const shares = Array.from({ length: shareCount }, (_, index) =>
-		bytes.slice(index * SECRETBOX_KEY_BYTES, (index + 1) * SECRETBOX_KEY_BYTES)
-	);
-	bytes.fill(0);
-	return shares;
+	try {
+		return Array.from({ length: shareCount }, (_, index) =>
+			bytes.slice(index * SECRETBOX_KEY_BYTES, (index + 1) * SECRETBOX_KEY_BYTES)
+		);
+	} finally {
+		bytes.fill(0);
+	}
 }
 
 /** Combine every 32-byte intersection share with XOR. */
