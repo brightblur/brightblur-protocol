@@ -72,6 +72,12 @@ function putU32le(out: Uint8Array, o: number, v: number): void {
 	out[o + 3] = Math.floor(v / 0x1000000) & 0xff;
 }
 
+function putU24le(out: Uint8Array, offset: number, value: number): void {
+	out[offset] = value & 0xff;
+	out[offset + 1] = (value >>> 8) & 0xff;
+	out[offset + 2] = (value >>> 16) & 0xff;
+}
+
 function fourCC(bytes: Uint8Array, o: number): string {
 	ensureFixedWidth(bytes, o, 4);
 	return String.fromCharCode(bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
@@ -152,6 +158,36 @@ function buildWebp(chunks: WebpChunk[]): Uint8Array {
 		off += b.length;
 	}
 	return out;
+}
+
+function simpleWebpCanvas(chunk: WebpChunk): { width: number; height: number } | null {
+	const bytes = chunk.payload;
+	if (chunk.fourCC === 'VP8 ' && bytes.length >= 10 && bytes[3] === 0x9d && bytes[4] === 0x01 && bytes[5] === 0x2a) {
+		return {
+			width: (bytes[6] | (bytes[7] << 8)) & 0x3fff,
+			height: (bytes[8] | (bytes[9] << 8)) & 0x3fff
+		};
+	}
+	if (chunk.fourCC === 'VP8L' && bytes.length >= 5 && bytes[0] === 0x2f) {
+		return {
+			width: 1 + bytes[1] + ((bytes[2] & 0x3f) << 8),
+			height: 1 + (bytes[2] >> 6) + (bytes[3] << 2) + ((bytes[4] & 0x0f) << 10)
+		};
+	}
+	return null;
+}
+
+function promoteWebp(chunks: WebpChunk[]): WebpChunk[] {
+	if (chunks.some((chunk) => chunk.fourCC === 'VP8X')) return chunks;
+	const image = chunks.find((chunk) => chunk.fourCC === 'VP8 ' || chunk.fourCC === 'VP8L');
+	const canvas = image ? simpleWebpCanvas(image) : null;
+	if (!canvas || canvas.width < 1 || canvas.height < 1) {
+		throw new Error('BBP: simple WebP has an invalid image header');
+	}
+	const payload = new Uint8Array(10);
+	putU24le(payload, 4, canvas.width - 1);
+	putU24le(payload, 7, canvas.height - 1);
+	return [{ fourCC: 'VP8X', payload }, ...chunks];
 }
 
 // ── JUMBF box build / parse ─────────────────────────────────────────────────
@@ -511,10 +547,10 @@ export function embedBbpPayload(base: Uint8Array, cborPayload: Uint8Array): Uint
 	const carrier = detectBbpCarrier(cleanBase);
 	if (carrier === 'webp') {
 		const parsed = parseRiff(cleanBase)!;
-		const chunks: WebpChunk[] = parsed.map((c) => ({
+		const chunks = promoteWebp(parsed.map((c) => ({
 			fourCC: c.fourCC,
 			payload: cleanBase.slice(c.payloadStart, c.payloadStart + c.payloadLen)
-		}));
+		})));
 		chunks.push({ fourCC: JUMB_FOURCC, payload: superbox });
 		return buildWebp(chunks);
 	}

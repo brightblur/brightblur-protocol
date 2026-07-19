@@ -65,7 +65,10 @@ describe('BBP carrier bindings', () => {
 		expect(detectBbpCarrier(base)).toBe(carrier);
 		expect(detectBbpCarrier(extended)).toBe(carrier);
 		expect(extractBbpPayload(extended)).toEqual(payload);
-		expect(stripBbpPayload(extended)).toEqual(base);
+		const stripped = stripBbpPayload(extended);
+		expect(extractBbpPayload(stripped)).toBeNull();
+		if (carrier === 'webp') expect(detectBbpCarrier(stripped)).toBe('webp');
+		else expect(stripped).toEqual(base);
 	});
 
 	it.each(cases)('replaces an existing %s BBP payload', (_carrier, base) => {
@@ -73,7 +76,10 @@ describe('BBP carrier bindings', () => {
 		const replaced = embedBbpPayload(first, Uint8Array.of(2));
 
 		expect(extractBbpPayload(replaced)).toEqual(Uint8Array.of(2));
-		expect(stripBbpPayload(replaced)).toEqual(base);
+		const stripped = stripBbpPayload(replaced);
+		expect(extractBbpPayload(stripped)).toBeNull();
+		if (_carrier === 'webp') expect(detectBbpCarrier(stripped)).toBe('webp');
+		else expect(stripped).toEqual(base);
 	});
 
 	it('fragments large JPEG payloads across APP11 segments', () => {
@@ -88,6 +94,8 @@ describe('BBP carrier bindings', () => {
 		const extended = embedBbpPayload(webpFixture(), payload);
 
 		expect(String.fromCharCode(...extended.slice(12, 16))).toBe('VP8X');
-		expect(stripBbpPayload(extended)).toEqual(webpFixture());
+		const stripped = stripBbpPayload(extended);
+		expect(String.fromCharCode(...stripped.slice(12, 16))).toBe('VP8X');
+		expect(extractBbpPayload(stripped)).toBeNull();
 	});
 });
