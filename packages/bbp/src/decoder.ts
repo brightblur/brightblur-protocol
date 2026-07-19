@@ -10,6 +10,17 @@ import type {
 } from './types';
 import { BBP_VERSION } from './types';
 import { BbpDecodeError, BbpStructureError } from './errors';
+import { BBP_LIMITS } from './limits';
+
+class UnwrapBudget {
+	private remaining = BBP_LIMITS.unwrapAttempts;
+
+	consume(): void {
+		if (this.remaining-- <= 0) {
+			throw new BbpStructureError('container exceeds the unwrap-attempt limit');
+		}
+	}
+}
 
 function asMap(v: CborValue): { [k: string]: CborValue } {
 	if (typeof v !== 'object' || v === null || v instanceof Uint8Array || Array.isArray(v)) {
@@ -51,6 +62,14 @@ function asBaseHash(v: CborValue): Uint8Array {
 	return hash;
 }
 
+function asPixels(v: CborValue): Uint8Array {
+	const pixels = asBytes(v);
+	if (pixels.length > BBP_LIMITS.entityPixelBytes) {
+		throw new BbpStructureError('entity pixel payload exceeds the byte limit');
+	}
+	return pixels;
+}
+
 function decodeBoundingBox(v: CborValue): BoundingBox {
 	const bb = asMap(v);
 	const bbox: BoundingBox = {
@@ -80,7 +99,7 @@ export function decodeBody(bytes: Uint8Array): {
 	const result: { bbox: BoundingBox; epoch: number; pixels: Uint8Array; landmarks?: Uint8Array; baseHash: Uint8Array } = {
 		bbox: decodeBoundingBox(m.bbox),
 		epoch: asEpoch(m.epoch),
-		pixels: asBytes(m.pixels),
+		pixels: asPixels(m.pixels),
 		baseHash: asBaseHash(m.baseHash)
 	};
 	if (m.landmarks !== undefined) result.landmarks = asBytes(m.landmarks);
@@ -99,7 +118,7 @@ function decodeIntersectionBody(
 	return {
 		bbox: decodeBoundingBox(m.bbox),
 		epochs,
-		pixels: asBytes(m.pixels),
+		pixels: asPixels(m.pixels),
 		baseHash: asBaseHash(m.baseHash)
 	};
 }
@@ -112,9 +131,11 @@ function assertBaseHash(actual: Uint8Array, expected: Uint8Array): void {
 
 async function trialUnwrap(
 	wrap: Uint8Array,
-	keys: readonly Uint8Array[]
+	keys: readonly Uint8Array[],
+	budget: UnwrapBudget
 ): Promise<Uint8Array | null> {
 	for (const key of keys) {
+		budget.consume();
 		try {
 			return await decrypt(wrap, key);
 		} catch {
@@ -127,10 +148,12 @@ async function trialUnwrap(
 async function openRegion(
 	body: Uint8Array,
 	wraps: readonly Uint8Array[],
-	keys: readonly Uint8Array[]
+	keys: readonly Uint8Array[],
+	budget: UnwrapBudget
 ): Promise<Uint8Array | null> {
 	for (const wrap of wraps) {
 		for (const key of keys) {
+			budget.consume();
 			try {
 				return await decrypt(body, wrap, key);
 			} catch {
@@ -144,12 +167,13 @@ async function openRegion(
 async function openIntersection(
 	body: Uint8Array,
 	wraps: readonly Uint8Array[],
-	keys: readonly Uint8Array[]
+	keys: readonly Uint8Array[],
+	budget: UnwrapBudget
 ): Promise<Uint8Array | null> {
 	if (wraps.length < 2) return null;
 	const shares: Uint8Array[] = [];
 	for (const wrap of wraps) {
-		const share = await trialUnwrap(wrap, keys);
+		const share = await trialUnwrap(wrap, keys, budget);
 		if (!share) {
 			for (const openedShare of shares) openedShare.fill(0);
 			return null;
@@ -182,6 +206,16 @@ async function decodeContainer(
 		throw new BbpStructureError(`unsupported payload version ${String(version)}`);
 	}
 	const rawEntities = asArray(payload.entities);
+	if (rawEntities.length > BBP_LIMITS.entities) {
+		throw new BbpStructureError('container exceeds the entity limit');
+	}
+	if (candidatePrivateKeys.length > BBP_LIMITS.candidatePrivateKeys) {
+		throw new BbpStructureError('container decode exceeds the candidate private-key limit');
+	}
+	for (const key of candidatePrivateKeys) {
+		if (key.length !== 32) throw new BbpStructureError('candidate private keys must be exactly 32 bytes');
+	}
+	const budget = new UnwrapBudget();
 	const baseImageBytes = stripBbpPayload(container);
 	const baseHash = await sha256Bytes(baseImageBytes);
 	const regions: DecodedRegion[] = [];
@@ -191,8 +225,12 @@ async function decodeContainer(
 		const kind = asString(entity.kind) as EntityKind;
 		const body = asBytes(entity.body);
 		const wraps = asArray(entity.wraps).map(asBytes);
+		if (wraps.length > BBP_LIMITS.wrapsPerEntity) {
+			throw new BbpStructureError('entity exceeds the wrap limit');
+		}
 		if (kind === 'region') {
-			const plaintext = await openRegion(body, wraps, candidatePrivateKeys);
+			if (wraps.length < 1) throw new BbpStructureError('region must contain at least one wrap');
+			const plaintext = await openRegion(body, wraps, candidatePrivateKeys, budget);
 			if (plaintext) {
 				try {
 					const decoded = decodeBody(plaintext);
@@ -204,7 +242,8 @@ async function decodeContainer(
 				}
 			}
 		} else if (kind === 'intersection') {
-			const plaintext = await openIntersection(body, wraps, candidatePrivateKeys);
+			if (wraps.length < 2) throw new BbpStructureError('intersection must contain at least two wraps');
+			const plaintext = await openIntersection(body, wraps, candidatePrivateKeys, budget);
 			if (plaintext) {
 				try {
 					const decoded = decodeIntersectionBody(plaintext, wraps.length);
@@ -215,7 +254,7 @@ async function decodeContainer(
 					plaintext.fill(0);
 				}
 			}
-		}
+		} else throw new BbpStructureError(`unsupported entity kind ${kind}`);
 	}
 	return {
 		format: 'bbp',

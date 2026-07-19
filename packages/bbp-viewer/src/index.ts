@@ -1,5 +1,6 @@
 import {
 	bbpDecode,
+	BBP_LIMITS,
 	detectBbpCarrier,
 	isBbpContainer,
 	type BbpDecodeResult
@@ -101,13 +102,50 @@ function parsePrivateKeysAttribute(value: string | null): BbpPrivateKey[] {
 }
 
 async function sourceToBytes(source: BbpViewerSource): Promise<Uint8Array> {
-	if (source instanceof Uint8Array) return new Uint8Array(source);
-	if (source instanceof ArrayBuffer) return new Uint8Array(source.slice(0));
-	if (source instanceof Blob) return new Uint8Array(await source.arrayBuffer());
+	if (source instanceof Uint8Array) {
+		if (source.byteLength > BBP_LIMITS.containerBytes) throw new Error('Image exceeds the BBP byte limit');
+		return new Uint8Array(source);
+	}
+	if (source instanceof ArrayBuffer) {
+		if (source.byteLength > BBP_LIMITS.containerBytes) throw new Error('Image exceeds the BBP byte limit');
+		return new Uint8Array(source.slice(0));
+	}
+	if (source instanceof Blob) {
+		if (source.size > BBP_LIMITS.containerBytes) throw new Error('Image exceeds the BBP byte limit');
+		return new Uint8Array(await source.arrayBuffer());
+	}
 
 	const response = await fetch(source instanceof URL ? source.href : source);
 	if (!response.ok) throw new Error(`Could not load BBP image (${response.status})`);
-	return new Uint8Array(await response.arrayBuffer());
+	const declaredLength = Number(response.headers.get('content-length'));
+	if (Number.isFinite(declaredLength) && declaredLength > BBP_LIMITS.containerBytes) {
+		throw new Error('Image exceeds the BBP byte limit');
+	}
+	if (!response.body) {
+		const bytes = new Uint8Array(await response.arrayBuffer());
+		if (bytes.byteLength > BBP_LIMITS.containerBytes) throw new Error('Image exceeds the BBP byte limit');
+		return bytes;
+	}
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	while (true) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > BBP_LIMITS.containerBytes) {
+			await reader.cancel();
+			throw new Error('Image exceeds the BBP byte limit');
+		}
+		chunks.push(value);
+	}
+	const bytes = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return bytes;
 }
 
 function imageMimeType(bytes: Uint8Array): string {
@@ -129,6 +167,13 @@ async function decodeRaster(bytes: Uint8Array): Promise<Raster> {
 	const blob = new Blob([bytes as BlobPart], { type: imageMimeType(bytes) });
 	if ('createImageBitmap' in globalThis) {
 		const bitmap = await createImageBitmap(blob);
+		if (
+			bitmap.width > BBP_LIMITS.rasterDimension || bitmap.height > BBP_LIMITS.rasterDimension ||
+			bitmap.width * bitmap.height > BBP_LIMITS.rasterPixels
+		) {
+			bitmap.close();
+			throw new Error('Decoded image exceeds the BBP raster limit');
+		}
 		return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
 	}
 
@@ -137,6 +182,10 @@ async function decodeRaster(bytes: Uint8Array): Promise<Raster> {
 		const image = new Image();
 		image.src = url;
 		await image.decode();
+		if (
+			image.naturalWidth > BBP_LIMITS.rasterDimension || image.naturalHeight > BBP_LIMITS.rasterDimension ||
+			image.naturalWidth * image.naturalHeight > BBP_LIMITS.rasterPixels
+		) throw new Error('Decoded image exceeds the BBP raster limit');
 		return { source: image, width: image.naturalWidth, height: image.naturalHeight, close: () => {} };
 	} finally {
 		URL.revokeObjectURL(url);
@@ -525,7 +574,11 @@ export class BbpViewerElement extends HTMLElement {
 				return;
 			}
 
-			const keys = this.privateKeys.map(toPrivateKeyBytes);
+			const configuredKeys = this.privateKeys;
+			if (configuredKeys.length > BBP_LIMITS.candidatePrivateKeys) {
+				throw new Error('Viewer exceeds the candidate private-key limit');
+			}
+			const keys = configuredKeys.map(toPrivateKeyBytes);
 			const decoded = await bbpDecode(bytes, keys);
 			if (generation !== this.renderGeneration) return;
 			await this.renderDecoded(decoded, generation);

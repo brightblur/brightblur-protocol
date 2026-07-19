@@ -95,6 +95,8 @@ private struct NativeByteReader {
 }
 
 private struct NativeCborDecoder {
+	private static let maximumBytes = 20 * 1024 * 1024
+	private static let maximumCollectionItems = 10_000
 	private var reader: NativeByteReader
 
 	init(_ data: Data) { reader = NativeByteReader(data) }
@@ -130,21 +132,21 @@ private struct NativeCborDecoder {
 		switch major {
 		case 0: return .number(Double(argument))
 		case 1: return .number(-1 - Double(argument))
-		case 2: return .bytes(Data(try reader.readBytes(try checkedCount(argument))))
+		case 2: return .bytes(Data(try reader.readBytes(try checkedByteCount(argument))))
 		case 3:
-			let bytes = try reader.readBytes(try checkedCount(argument))
+			let bytes = try reader.readBytes(try checkedByteCount(argument))
 			guard let text = String(bytes: bytes, encoding: .utf8) else {
 				throw NativeBbpError.malformed("BBP metadata contains invalid UTF-8.")
 			}
 			return .text(text)
 		case 4:
 			var values: [NativeCborValue] = []
-			let count = try checkedCount(argument)
+			let count = try checkedCollectionCount(argument)
 			for _ in 0..<count { values.append(try decodeValue(depth: depth + 1)) }
 			return .array(values)
 			case 5:
 				var values: [String: NativeCborValue] = [:]
-			let count = try checkedCount(argument)
+			let count = try checkedCollectionCount(argument)
 			for _ in 0..<count {
 					guard case .text(let key) = try decodeValue(depth: depth + 1) else {
 					throw NativeBbpError.malformed("BBP metadata maps must use text keys.")
@@ -182,15 +184,30 @@ private struct NativeCborDecoder {
 		}
 	}
 
-	private func checkedCount(_ value: UInt64) throws -> Int {
-		guard value <= UInt64(Int.max), value <= 20 * 1024 * 1024 else {
+	private func checkedByteCount(_ value: UInt64) throws -> Int {
+		guard value <= UInt64(Int.max), value <= Self.maximumBytes else {
 			throw NativeBbpError.malformed("BBP metadata value is too large.")
+		}
+		return Int(value)
+	}
+
+	private func checkedCollectionCount(_ value: UInt64) throws -> Int {
+		guard value <= UInt64(Self.maximumCollectionItems) else {
+			throw NativeBbpError.malformed("BBP metadata collection contains too many items.")
 		}
 		return Int(value)
 	}
 }
 
 enum NativeBbpReader {
+	static let maximumContainerBytes = 32 * 1024 * 1024
+	static let maximumEntities = 256
+	static let maximumWrapsPerEntity = 16
+	static let maximumCandidateKeys = 32
+	static let maximumUnwrapAttempts = 4096
+	static let maximumEntityPixelBytes = 8 * 1024 * 1024
+	static let maximumRasterDimension = 16_384
+	static let maximumRasterPixels = 64 * 1024 * 1024
 	private static let bbpUUID: [UInt8] = [
 		0x62, 0x62, 0x70, 0x2d, 0x42, 0x42, 0x50, 0x31,
 		0x9c, 0x1d, 0x4e, 0x7a, 0xa5, 0x33, 0x00, 0x01
@@ -199,6 +216,9 @@ enum NativeBbpReader {
 	private static let heifBrands: Set<String> = ["heic", "heix", "hevc", "hevx", "mif1", "msf1"]
 
 	static func inspect(_ data: Data) throws -> NativeBbpInspection {
+		guard data.count <= maximumContainerBytes else {
+			throw NativeBbpError.malformed("The image exceeds the BBP container byte limit.")
+		}
 		let bytes = Array(data)
 		guard let carrier = detectCarrier(bytes), let superbox = findSuperbox(bytes, carrier: carrier) else {
 			return NativeBbpInspection(carrier: nil, version: nil, entities: [], safeBaseHash: nil)
@@ -212,6 +232,9 @@ enum NativeBbpReader {
 			  version == 1,
 			  case .array(let rawEntities) = payload["entities"] else {
 			throw NativeBbpError.malformed("BBP payload does not contain a valid entity list.")
+		}
+		guard rawEntities.count <= maximumEntities else {
+			throw NativeBbpError.malformed("BBP payload exceeds the encrypted-entity limit.")
 		}
 
 		var entities: [NativeBbpEntity] = []
@@ -229,6 +252,12 @@ enum NativeBbpReader {
 				}
 				wraps.append(wrap)
 			}
+			guard wraps.count <= maximumWrapsPerEntity else {
+				throw NativeBbpError.malformed("BBP entity exceeds the recipient-wrap limit.")
+			}
+			guard (kind == "region" && !wraps.isEmpty) || (kind == "intersection" && wraps.count >= 2) else {
+				throw NativeBbpError.malformed("BBP entity has an invalid kind or wrap count.")
+			}
 			entities.append(NativeBbpEntity(kind: kind, body: body, wraps: wraps))
 		}
 		let safeBase = stripBinding(bytes, carrier: carrier, superbox: superbox)
@@ -244,7 +273,7 @@ enum NativeBbpReader {
 			  let y = number(bbox["y"]),
 			  let width = number(bbox["width"]),
 			  let height = number(bbox["height"]),
-			  case .bytes(let pixels) = body["pixels"],
+			  case .bytes(let pixels) = body["pixels"], pixels.count <= maximumEntityPixelBytes,
 			  case .bytes(let baseHash) = body["baseHash"],
 			  baseHash.count == 32,
 			  validBoundingBox(x: x, y: y, width: width, height: height) else {

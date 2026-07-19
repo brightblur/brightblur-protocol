@@ -66,9 +66,19 @@ final class PreviewModel: ObservableObject {
 
 	func load(_ url: URL) {
 		do {
+			let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+			guard fileSize <= NativeBbpReader.maximumContainerBytes else {
+				throw NativeBbpError.malformed("The image exceeds the BBP container byte limit.")
+			}
 			let data = try Data(contentsOf: url)
+			guard data.count <= NativeBbpReader.maximumContainerBytes else {
+				throw NativeBbpError.malformed("The image exceeds the BBP container byte limit.")
+			}
 			guard let image = NSImage(data: data) else {
 				throw NativeBbpError.malformed("AppKit could not decode this image carrier.")
+			}
+			guard Self.acceptableRaster(image) else {
+				throw NativeBbpError.malformed("The decoded image exceeds the BBP raster limit.")
 			}
 			fileName = url.lastPathComponent
 			baseImage = image
@@ -97,11 +107,16 @@ final class PreviewModel: ObservableObject {
 	}
 
 	func addKey() {
+		guard privateKeys.count < NativeBbpReader.maximumCandidateKeys else { return }
 		privateKeys.append(PrivateKeyEntry())
 		refreshKeys()
 	}
 
 	func useRecoveryPhrase() {
+		guard privateKeys.count < NativeBbpReader.maximumCandidateKeys else {
+			recoveryPhraseError = "The viewer accepts at most 32 private keys."
+			return
+		}
 		guard let privateKey = NativeCrypto.privateKey(fromMnemonic: recoveryPhrase) else {
 			recoveryPhraseError = "Could not derive a private key from that phrase."
 			return
@@ -122,11 +137,12 @@ final class PreviewModel: ObservableObject {
 			previewImage = baseImage
 			return
 		}
-		let keys = privateKeys.compactMap { $0.data ?? NativeCrypto.privateKey(from: $0.value) }
+		let keys = privateKeys.prefix(NativeBbpReader.maximumCandidateKeys).compactMap { $0.data ?? NativeCrypto.privateKey(from: $0.value) }
+		var unwrapAttempts = 0
 		let openedBodies = state.entities.compactMap { entity -> NativeBbpBody? in
 			if entity.kind == "intersection" {
 				guard entity.wraps.count >= 2 else { return nil }
-				let shares = entity.wraps.compactMap { openWrap($0, keys: keys) }
+				let shares = entity.wraps.compactMap { openWrap($0, keys: keys, attempts: &unwrapAttempts) }
 				guard shares.count == entity.wraps.count,
 					  let contentKey = NativeCrypto.combineIntersectionShares(shares),
 					  let plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey) else { return nil }
@@ -136,7 +152,7 @@ final class PreviewModel: ObservableObject {
 			}
 			guard entity.kind == "region" else { return nil }
 			for wrap in entity.wraps {
-				guard let contentKey = openWrap(wrap, keys: keys),
+				guard let contentKey = openWrap(wrap, keys: keys, attempts: &unwrapAttempts),
 					  let plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey),
 					  let body = try? NativeBbpReader.decodeBody(
 						plaintext,
@@ -152,11 +168,23 @@ final class PreviewModel: ObservableObject {
 		previewImage = NativeImageCompositor.compose(base: baseImage, bodies: openedBodies)
 	}
 
-	private func openWrap(_ wrap: Data, keys: [Data]) -> Data? {
+	private func openWrap(_ wrap: Data, keys: [Data], attempts: inout Int) -> Data? {
 		for key in keys {
+			guard attempts < NativeBbpReader.maximumUnwrapAttempts else { return nil }
+			attempts += 1
 			if let contentKey = NativeCrypto.decryptWrap(wrap, privateKey: key) { return contentKey }
 		}
 		return nil
+	}
+
+	private static func acceptableRaster(_ image: NSImage) -> Bool {
+		let representations = image.representations
+		let width = representations.map(\.pixelsWide).max() ?? Int(image.size.width)
+		let height = representations.map(\.pixelsHigh).max() ?? Int(image.size.height)
+		return width > 0 && height > 0 &&
+			width <= NativeBbpReader.maximumRasterDimension &&
+			height <= NativeBbpReader.maximumRasterDimension &&
+			width <= NativeBbpReader.maximumRasterPixels / height
 	}
 
 }

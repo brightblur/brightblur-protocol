@@ -31,6 +31,7 @@
  */
 
 import { BbpContainerDecodeError } from './errors';
+import { BBP_LIMITS } from './limits';
 
 const enc = new TextEncoder();
 
@@ -45,7 +46,7 @@ const BBP_JUMBF_UUID = new Uint8Array([
 
 const JUMB_FOURCC = 'JUMB';
 const BBP_LABEL = 'brightblur.bbp';
-const MAX_CONTAINER_BYTES = 32 * 1024 * 1024;
+const MAX_CONTAINER_BYTES = BBP_LIMITS.containerBytes;
 
 // ── little-/big-endian helpers ──────────────────────────────────────────────
 
@@ -285,7 +286,10 @@ interface PngChunk {
 }
 
 function parsePng(bytes: Uint8Array): PngChunk[] | null {
-	if (bytes.length < PNG_SIGNATURE.length || !bytesEqual(bytes.slice(0, 8), PNG_SIGNATURE)) return null;
+	if (
+		bytes.length < PNG_SIGNATURE.length || bytes.length > MAX_CONTAINER_BYTES ||
+		!bytesEqual(bytes.slice(0, 8), PNG_SIGNATURE)
+	) return null;
 	const chunks: PngChunk[] = [];
 	let offset = PNG_SIGNATURE.length;
 	let sawEnd = false;
@@ -343,7 +347,10 @@ function isJpegStandaloneMarker(marker: number): boolean {
 }
 
 function parseJpeg(bytes: Uint8Array): JpegLayout | null {
-	if (bytes.length < 2 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+	if (
+		bytes.length < 2 || bytes.length > MAX_CONTAINER_BYTES ||
+		bytes[0] !== 0xff || bytes[1] !== 0xd8
+	) return null;
 	const segments: JpegSegment[] = [];
 	let offset = 2;
 	while (offset < bytes.length) {
