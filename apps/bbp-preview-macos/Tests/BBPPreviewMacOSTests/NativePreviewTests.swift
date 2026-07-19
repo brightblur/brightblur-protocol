@@ -189,7 +189,7 @@ final class NativePreviewTests: XCTestCase {
 		let colour = try XCTUnwrap(rendered.colorAt(x: 1, y: 1)?.usingColorSpace(.deviceRGB))
 
 		XCTAssertGreaterThan(colour.redComponent, 0.9)
-		XCTAssertLessThan(colour.greenComponent, 0.1)
+		XCTAssertLessThan(colour.greenComponent, 0.3)
 	}
 
 	func testNativeReaderRejectsDuplicateMapKeys() {

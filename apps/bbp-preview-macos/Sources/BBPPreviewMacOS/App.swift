@@ -77,7 +77,7 @@ final class PreviewModel: ObservableObject {
 			guard let image = NSImage(data: data) else {
 				throw NativeBbpError.malformed("AppKit could not decode this image carrier.")
 			}
-			guard Self.acceptableRaster(image) else {
+			guard NativeImageCompositor.acceptableRaster(image) else {
 				throw NativeBbpError.malformed("The decoded image exceeds the BBP raster limit.")
 			}
 			fileName = url.lastPathComponent
@@ -207,16 +207,6 @@ final class PreviewModel: ObservableObject {
 			privateKeys[index].data = data
 		}
 		privateKeys = []
-	}
-
-	private static func acceptableRaster(_ image: NSImage) -> Bool {
-		let representations = image.representations
-		let width = representations.map(\.pixelsWide).max() ?? Int(image.size.width)
-		let height = representations.map(\.pixelsHigh).max() ?? Int(image.size.height)
-		return width > 0 && height > 0 &&
-			width <= NativeBbpReader.maximumRasterDimension &&
-			height <= NativeBbpReader.maximumRasterDimension &&
-			width <= NativeBbpReader.maximumRasterPixels / height
 	}
 
 }
