@@ -31,6 +31,22 @@ describe('BBP resource limits', () => {
 		await expect(bbpDecode(containerWith([entity]), [])).rejects.toThrow('wrap limit');
 	});
 
+	it('rejects recipient wraps with an unknown envelope version before key trials', async () => {
+		const wrap = new Uint8Array(1_193);
+		wrap[0] = 0x02;
+		const entity = { kind: 'region', body: new Uint8Array(), wraps: [wrap] };
+
+		await expect(bbpDecode(containerWith([entity]), [])).rejects.toThrow('envelope version');
+	});
+
+	it('rejects recipient wraps with a non-canonical length before key trials', async () => {
+		const wrap = new Uint8Array(1_194);
+		wrap[0] = 0x01;
+		const entity = { kind: 'region', body: new Uint8Array(), wraps: [wrap] };
+
+		await expect(bbpDecode(containerWith([entity]), [])).rejects.toThrow('exactly 1193 bytes');
+	});
+
 	it('rejects more than 32 candidate private keys', async () => {
 		const keys = Array.from({ length: 33 }, () => new Uint8Array(32));
 		await expect(bbpDecode(containerWith([]), keys)).rejects.toThrow('private-key limit');

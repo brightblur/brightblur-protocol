@@ -127,6 +127,38 @@ final class NativePreviewTests: XCTestCase {
 		}
 	}
 
+	func testNativeReaderRejectsUnknownWrapVersions() {
+		let wrap = [0x59, 0x04, 0xa9, 0x02] + Array(repeating: UInt8(0), count: 1_192)
+		let entity = [
+			0xa3,
+			0x64, 0x6b, 0x69, 0x6e, 0x64,
+			0x66, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e,
+			0x64, 0x62, 0x6f, 0x64, 0x79, 0x40,
+			0x65, 0x77, 0x72, 0x61, 0x70, 0x73, 0x81
+		] + wrap
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x81] + entity
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload))) { error in
+			XCTAssertTrue(error.localizedDescription.contains("envelope version"))
+		}
+	}
+
+	func testNativeReaderRejectsNonCanonicalWrapLengths() {
+		let wrap = [0x59, 0x04, 0xaa, 0x01] + Array(repeating: UInt8(0), count: 1_193)
+		let entity = [
+			0xa3,
+			0x64, 0x6b, 0x69, 0x6e, 0x64,
+			0x66, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e,
+			0x64, 0x62, 0x6f, 0x64, 0x79, 0x40,
+			0x65, 0x77, 0x72, 0x61, 0x70, 0x73, 0x81
+		] + wrap
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x81] + entity
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload))) { error in
+			XCTAssertTrue(error.localizedDescription.contains("exactly 1193 bytes"))
+		}
+	}
+
 	func testFixtureStaysMaskedUntilNativeKeysAreLoaded() throws {
 		let fixtureURL = try XCTUnwrap(Bundle.module.url(
 			forResource: "native-fixture",
