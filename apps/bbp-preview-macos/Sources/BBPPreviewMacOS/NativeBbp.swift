@@ -246,7 +246,8 @@ enum NativeBbpReader {
 			  let height = number(bbox["height"]),
 			  case .bytes(let pixels) = body["pixels"],
 			  case .bytes(let baseHash) = body["baseHash"],
-			  baseHash.count == 32 else {
+			  baseHash.count == 32,
+			  validBoundingBox(x: x, y: y, width: width, height: height) else {
 			throw NativeBbpError.malformed("Encrypted BBP entity body is malformed.")
 		}
 		switch kind {
@@ -265,6 +266,10 @@ enum NativeBbpReader {
 		default:
 			throw NativeBbpError.malformed("Encrypted BBP entity kind is unsupported.")
 		}
+	}
+
+	private static func validBoundingBox(x: Double, y: Double, width: Double, height: Double) -> Bool {
+		x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1 && y + height <= 1
 	}
 
 	private static func number(_ value: NativeCborValue?) -> Double? {

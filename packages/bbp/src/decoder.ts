@@ -35,27 +35,53 @@ function asString(v: CborValue): string {
 	return v;
 }
 
-/** Decode the encrypted entity body; geometry never exists outside this plaintext. */
-export function decodeBody(bytes: Uint8Array): {
-	bbox: BoundingBox;
-	epoch: number;
-	pixels: Uint8Array;
-		landmarks?: Uint8Array;
-		baseHash: Uint8Array;
-} {
-	const m = asMap(cborDecode(bytes));
-	const bb = asMap(m.bbox);
+function asEpoch(v: CborValue): number {
+	const epoch = asNumber(v);
+	if (!Number.isSafeInteger(epoch) || epoch < 0) {
+		throw new BbpStructureError('entity epoch must be a non-negative safe integer');
+	}
+	return epoch;
+}
+
+function asBaseHash(v: CborValue): Uint8Array {
+	const hash = asBytes(v);
+	if (hash.length !== 32) {
+		throw new BbpStructureError('entity safe-base hash must be exactly 32 bytes');
+	}
+	return hash;
+}
+
+function decodeBoundingBox(v: CborValue): BoundingBox {
+	const bb = asMap(v);
 	const bbox: BoundingBox = {
 		x: asNumber(bb.x),
 		y: asNumber(bb.y),
 		width: asNumber(bb.width),
 		height: asNumber(bb.height)
 	};
+	if (
+		bbox.x < 0 || bbox.y < 0 || bbox.width <= 0 || bbox.height <= 0 ||
+		bbox.x + bbox.width > 1 || bbox.y + bbox.height > 1
+	) {
+		throw new BbpStructureError('entity bounding box must fit within the normalised image bounds');
+	}
+	return bbox;
+}
+
+/** Decode the encrypted entity body; geometry never exists outside this plaintext. */
+export function decodeBody(bytes: Uint8Array): {
+	bbox: BoundingBox;
+	epoch: number;
+	pixels: Uint8Array;
+	landmarks?: Uint8Array;
+	baseHash: Uint8Array;
+} {
+	const m = asMap(cborDecode(bytes));
 	const result: { bbox: BoundingBox; epoch: number; pixels: Uint8Array; landmarks?: Uint8Array; baseHash: Uint8Array } = {
-		bbox,
-		epoch: asNumber(m.epoch),
+		bbox: decodeBoundingBox(m.bbox),
+		epoch: asEpoch(m.epoch),
 		pixels: asBytes(m.pixels),
-		baseHash: asBytes(m.baseHash)
+		baseHash: asBaseHash(m.baseHash)
 	};
 	if (m.landmarks !== undefined) result.landmarks = asBytes(m.landmarks);
 	return result;
@@ -66,21 +92,15 @@ function decodeIntersectionBody(
 	expectedArity: number
 ): Omit<DecodedIntersection, 'kind'> & { baseHash: Uint8Array } {
 	const m = asMap(cborDecode(bytes));
-	const bb = asMap(m.bbox);
-	const epochs = asArray(m.epochs).map(asNumber);
+	const epochs = asArray(m.epochs).map(asEpoch);
 	if (epochs.length < 2 || epochs.length !== expectedArity) {
 		throw new BbpStructureError('intersection epoch count must match its wraps');
 	}
 	return {
-		bbox: {
-			x: asNumber(bb.x),
-			y: asNumber(bb.y),
-			width: asNumber(bb.width),
-			height: asNumber(bb.height)
-		},
+		bbox: decodeBoundingBox(m.bbox),
 		epochs,
 		pixels: asBytes(m.pixels),
-		baseHash: asBytes(m.baseHash)
+		baseHash: asBaseHash(m.baseHash)
 	};
 }
 
