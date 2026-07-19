@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import XCTest
 
 @testable import BBPPreviewMacOS
@@ -21,18 +22,43 @@ final class NativePreviewTests: XCTestCase {
 	}
 
 	private func jpeg(withCbor cbor: [UInt8]) -> Data {
-		let uuid: [UInt8] = [
-			0x62, 0x62, 0x70, 0x2d, 0x42, 0x42, 0x50, 0x31,
-			0x9c, 0x1d, 0x4e, 0x7a, 0xa5, 0x33, 0x00, 0x01
-		]
-		let jumd = box("jumd", uuid + [0x03] + Array("brightblur.bbp".utf8) + [0])
-		let superbox = box("jumb", jumd + box("cbor", cbor))
+		let superbox = superbox(withCbor: cbor)
 		let segmentLength = UInt16(superbox.count + 2)
 		return Data([
 			0xff, 0xd8, 0xff, 0xeb,
 			UInt8(truncatingIfNeeded: segmentLength >> 8),
 			UInt8(truncatingIfNeeded: segmentLength)
 		] + superbox + [0xff, 0xd9])
+	}
+
+	private func superbox(withCbor cbor: [UInt8]) -> [UInt8] {
+		let uuid: [UInt8] = [
+			0x62, 0x62, 0x70, 0x2d, 0x42, 0x42, 0x50, 0x31,
+			0x9c, 0x1d, 0x4e, 0x7a, 0xa5, 0x33, 0x00, 0x01
+		]
+		let jumd = box("jumd", uuid + [0x03] + Array("brightblur.bbp".utf8) + [0])
+		return box("jumb", jumd + box("cbor", cbor))
+	}
+
+	private func riffChunk(_ type: String, _ payload: [UInt8]) -> [UInt8] {
+		let length = UInt32(payload.count)
+		return Array(type.utf8) + [
+			UInt8(truncatingIfNeeded: length),
+			UInt8(truncatingIfNeeded: length >> 8),
+			UInt8(truncatingIfNeeded: length >> 16),
+			UInt8(truncatingIfNeeded: length >> 24)
+		] + payload + (payload.count.isMultiple(of: 2) ? [] : [0])
+	}
+
+	private func webp(chunks: [[UInt8]]) -> Data {
+		let body = chunks.flatMap { $0 }
+		let length = UInt32(body.count + 4)
+		return Data(Array("RIFF".utf8) + [
+			UInt8(truncatingIfNeeded: length),
+			UInt8(truncatingIfNeeded: length >> 8),
+			UInt8(truncatingIfNeeded: length >> 16),
+			UInt8(truncatingIfNeeded: length >> 24)
+		] + Array("WEBP".utf8) + body)
 	}
 
 	func testNativeMnemonicDerivationMatchesRustVector() {
@@ -62,6 +88,24 @@ final class NativePreviewTests: XCTestCase {
 		let payload = [0xa2, 0x61, 0x76, 0xfb] + float + [0x68] + Array("entities".utf8) + [0x80]
 
 		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload)))
+	}
+
+	func testNativeReaderStripsTheStructurallyLocatedWebpBinding() throws {
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x80]
+		let binding = superbox(withCbor: payload)
+		let duplicatePrefix = [UInt8](repeating: 0, count: 4) + [
+			UInt8(truncatingIfNeeded: binding.count),
+			UInt8(truncatingIfNeeded: binding.count >> 8),
+			UInt8(truncatingIfNeeded: binding.count >> 16),
+			UInt8(truncatingIfNeeded: binding.count >> 24)
+		]
+		let metadata = riffChunk("XMP ", duplicatePrefix + binding)
+		let expectedBase = webp(chunks: [metadata])
+		let container = webp(chunks: [metadata, riffChunk("JUMB", binding)])
+
+		let inspection = try NativeBbpReader.inspect(container)
+
+		XCTAssertEqual(inspection.safeBaseHash, Data(SHA256.hash(data: expectedBase)))
 	}
 
 	func testNativeReaderRejectsDuplicateMapKeys() {
