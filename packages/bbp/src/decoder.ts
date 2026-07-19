@@ -8,6 +8,7 @@ import type {
 	DecodedRegion,
 	EntityKind
 } from './types';
+import { BBP_VERSION } from './types';
 import { BbpDecodeError, BbpStructureError } from './errors';
 
 function asMap(v: CborValue): { [k: string]: CborValue } {
@@ -148,6 +149,9 @@ async function decodeContainer(
 	if (!cbor) throw new BbpStructureError('not a BBP container (no JUMBF box)');
 	const payload = asMap(cborDecode(cbor));
 	const version = asNumber(payload.v);
+	if (!Number.isSafeInteger(version) || version !== BBP_VERSION) {
+		throw new BbpStructureError(`unsupported payload version ${String(version)}`);
+	}
 	const rawEntities = asArray(payload.entities);
 	const regions: DecodedRegion[] = [];
 	const intersections: DecodedIntersection[] = [];
