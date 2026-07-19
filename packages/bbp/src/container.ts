@@ -506,27 +506,28 @@ export function detectBbpCarrier(bytes: Uint8Array): BbpCarrier | null {
 
 /** Embed a CBOR payload as a BBP JUMBF box in a supported image carrier. */
 export function embedBbpPayload(base: Uint8Array, cborPayload: Uint8Array): Uint8Array {
+	const cleanBase = stripBbpPayload(base);
 	const superbox = buildJumbfSuperbox(cborPayload);
-	const carrier = detectBbpCarrier(base);
+	const carrier = detectBbpCarrier(cleanBase);
 	if (carrier === 'webp') {
-		const parsed = parseRiff(base)!;
+		const parsed = parseRiff(cleanBase)!;
 		const chunks: WebpChunk[] = parsed.map((c) => ({
 			fourCC: c.fourCC,
-			payload: base.slice(c.payloadStart, c.payloadStart + c.payloadLen)
+			payload: cleanBase.slice(c.payloadStart, c.payloadStart + c.payloadLen)
 		}));
 		chunks.push({ fourCC: JUMB_FOURCC, payload: superbox });
 		return buildWebp(chunks);
 	}
 	if (carrier === 'jpeg') {
-		return concat([base.slice(0, 2), ...jpegSegments(superbox), base.slice(2)]);
+		return concat([cleanBase.slice(0, 2), ...jpegSegments(superbox), cleanBase.slice(2)]);
 	}
 	if (carrier === 'png') {
-		const chunks = parsePng(base)!;
+		const chunks = parsePng(cleanBase)!;
 		const iend = chunks.find((chunk) => chunk.type === 'IEND');
 		if (!iend) throw new Error('BBP: PNG image has no IEND chunk');
-		return concat([base.slice(0, iend.start), pngChunk(PNG_BBP_CHUNK, superbox), base.slice(iend.start)]);
+		return concat([cleanBase.slice(0, iend.start), pngChunk(PNG_BBP_CHUNK, superbox), cleanBase.slice(iend.start)]);
 	}
-	if (carrier === 'heif') return concat([base, isoUuidBox(superbox)]);
+	if (carrier === 'heif') return concat([cleanBase, isoUuidBox(superbox)]);
 	throw new Error('BBP: base image must be WebP, JPEG, PNG, or HEIF');
 }
 
