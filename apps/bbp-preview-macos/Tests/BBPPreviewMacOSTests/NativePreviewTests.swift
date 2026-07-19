@@ -75,6 +75,31 @@ final class NativePreviewTests: XCTestCase {
 		] + content
 	}
 
+	private func solidImage(width: Int, height: Int, red: UInt8, green: UInt8, blue: UInt8) throws -> NSImage {
+		let representation = try XCTUnwrap(NSBitmapImageRep(
+			bitmapDataPlanes: nil,
+			pixelsWide: width,
+			pixelsHigh: height,
+			bitsPerSample: 8,
+			samplesPerPixel: 4,
+			hasAlpha: true,
+			isPlanar: false,
+			colorSpaceName: .deviceRGB,
+			bytesPerRow: 0,
+			bitsPerPixel: 0
+		))
+		let bytes = try XCTUnwrap(representation.bitmapData)
+		for offset in stride(from: 0, to: representation.bytesPerRow * height, by: 4) {
+			bytes[offset] = red
+			bytes[offset + 1] = green
+			bytes[offset + 2] = blue
+			bytes[offset + 3] = 0xff
+		}
+		let image = NSImage(size: NSSize(width: width, height: height))
+		image.addRepresentation(representation)
+		return image
+	}
+
 	func testNativeMnemonicDerivationMatchesRustVector() {
 		let seed = NativeCrypto.deriveMasterSeed(from: phraseA)
 		XCTAssertEqual(seed?.count, 96)
@@ -135,6 +160,36 @@ final class NativePreviewTests: XCTestCase {
 		let inspection = try NativeBbpReader.inspect(container)
 
 		XCTAssertEqual(inspection.safeBaseHash, Data(SHA256.hash(data: Data(fileType))))
+	}
+
+	func testNativeCompositorSkipsCropsBeyondTheRasterLimit() throws {
+		let base = try solidImage(width: 2, height: 2, red: 0xff, green: 0, blue: 0)
+		let oversized = try solidImage(
+			width: NativeBbpReader.maximumRasterDimension + 1,
+			height: 1,
+			red: 0,
+			green: 0xff,
+			blue: 0
+		)
+		let representation = try XCTUnwrap(oversized.representations.first as? NSBitmapImageRep)
+		let pixels = try XCTUnwrap(representation.representation(using: .png, properties: [:]))
+		let body = NativeBbpBody(
+			x: 0,
+			y: 0,
+			width: 1,
+			height: 1,
+			epoch: 0,
+			epochs: [],
+			pixels: pixels,
+			baseHash: Data(repeating: 0, count: 32)
+		)
+
+		let result = try XCTUnwrap(NativeImageCompositor.compose(base: base, bodies: [body]))
+		let rendered = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(result.tiffRepresentation)))
+		let colour = try XCTUnwrap(rendered.colorAt(x: 1, y: 1)?.usingColorSpace(.deviceRGB))
+
+		XCTAssertGreaterThan(colour.redComponent, 0.9)
+		XCTAssertLessThan(colour.greenComponent, 0.1)
 	}
 
 	func testNativeReaderRejectsDuplicateMapKeys() {
