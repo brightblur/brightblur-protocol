@@ -85,4 +85,21 @@ describe('BBP entities', () => {
 			]
 		}]);
 	});
+
+	it('rejects unsupported payload versions before attempting to open entities', async () => {
+		const recipient = await generateKeypair();
+		const container = await bbpEncode({
+			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
+			regions: [{
+				bbox: { x: 0, y: 0, width: 1, height: 1 },
+				epoch: 1,
+				pixels: Uint8Array.of(1),
+				recipientPublicKey: recipient.publicKey
+			}],
+			intersections: [],
+			version: 999
+		});
+
+		await expect(bbpDecode(container, [recipient.privateKey])).rejects.toThrow('unsupported payload version');
+	});
 });
