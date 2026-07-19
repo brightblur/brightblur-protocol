@@ -86,6 +86,14 @@ final class NativePreviewTests: XCTestCase {
 		XCTAssertThrowsError(try NativeBbpReader.decodeBody(Data(body), kind: "region", wrapCount: 1))
 	}
 
+	func testNativeCborRejectsOversizedCollectionsBeforeReadingItems() {
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x99, 0x27, 0x11]
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload))) { error in
+			XCTAssertTrue(error.localizedDescription.contains("too many items"))
+		}
+	}
+
 	func testFixtureStaysMaskedUntilNativeKeysAreLoaded() throws {
 		let fixtureURL = try XCTUnwrap(Bundle.module.url(
 			forResource: "native-fixture",
