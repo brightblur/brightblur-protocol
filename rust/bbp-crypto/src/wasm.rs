@@ -1,4 +1,6 @@
+use js_sys::Uint8Array;
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroizing;
 
 use crate::{
     decrypt_content, decrypt_wrap, derive_master_seed, encapsulate_deterministic, encrypt_content,
@@ -10,72 +12,98 @@ fn error(error: Error) -> JsValue {
     JsValue::from_str(&format!("BBP crypto error: {error:?}"))
 }
 
-#[wasm_bindgen]
-pub fn bbp_generate_keypair() -> Result<Vec<u8>, JsValue> {
-    generate_keypair().map_err(error)
+fn output(bytes: Vec<u8>) -> Uint8Array {
+    let bytes = Zeroizing::new(bytes);
+    Uint8Array::from(bytes.as_slice())
+}
+
+fn result(value: Result<Vec<u8>, Error>) -> Result<Uint8Array, JsValue> {
+    value.map(output).map_err(error)
 }
 
 #[wasm_bindgen]
-pub fn bbp_xwing_keypair_from_seed(seed: &[u8]) -> Result<Vec<u8>, JsValue> {
-    keypair_from_xwing_seed(seed).map_err(error)
+pub fn bbp_generate_keypair() -> Result<Uint8Array, JsValue> {
+    result(generate_keypair())
+}
+
+#[wasm_bindgen]
+pub fn bbp_xwing_keypair_from_seed(seed: Vec<u8>) -> Result<Uint8Array, JsValue> {
+    let seed = Zeroizing::new(seed);
+    result(keypair_from_xwing_seed(&seed))
 }
 
 #[wasm_bindgen]
 pub fn bbp_xwing_encapsulate_deterministic(
-    public_key: &[u8],
-    randomness: &[u8],
-) -> Result<Vec<u8>, JsValue> {
-    encapsulate_deterministic(public_key, randomness).map_err(error)
+    public_key: Vec<u8>,
+    randomness: Vec<u8>,
+) -> Result<Uint8Array, JsValue> {
+    let public_key = Zeroizing::new(public_key);
+    let randomness = Zeroizing::new(randomness);
+    result(encapsulate_deterministic(&public_key, &randomness))
 }
 
 #[wasm_bindgen]
-pub fn bbp_xwing_decapsulate(ciphertext: &[u8], private_key: &[u8]) -> Result<Vec<u8>, JsValue> {
-    crate::decapsulate_xwing(ciphertext, private_key)
-        .map(|shared| shared.to_vec())
-        .map_err(error)
+pub fn bbp_xwing_decapsulate(
+    ciphertext: Vec<u8>,
+    private_key: Vec<u8>,
+) -> Result<Uint8Array, JsValue> {
+    let ciphertext = Zeroizing::new(ciphertext);
+    let private_key = Zeroizing::new(private_key);
+    result(crate::decapsulate_xwing(&ciphertext, &private_key).map(|shared| shared.to_vec()))
 }
 
 #[wasm_bindgen]
-pub fn bbp_generate_deterministic_keypair(master_seed: &[u8]) -> Result<Vec<u8>, JsValue> {
-    generate_deterministic_keypair(master_seed).map_err(error)
+pub fn bbp_generate_deterministic_keypair(master_seed: Vec<u8>) -> Result<Uint8Array, JsValue> {
+    let master_seed = Zeroizing::new(master_seed);
+    result(generate_deterministic_keypair(&master_seed))
 }
 
 #[wasm_bindgen]
-pub fn bbp_derive_master_seed(mnemonic: &[u8]) -> Result<Vec<u8>, JsValue> {
-    derive_master_seed(mnemonic).map_err(error)
+pub fn bbp_derive_master_seed(mnemonic: Vec<u8>) -> Result<Uint8Array, JsValue> {
+    let mnemonic = Zeroizing::new(mnemonic);
+    result(derive_master_seed(&mnemonic))
 }
 
 #[wasm_bindgen]
-pub fn bbp_encrypt_wrap(data: &[u8], public_key: &[u8]) -> Result<Vec<u8>, JsValue> {
-    encrypt_wrap(data, public_key).map_err(error)
+pub fn bbp_encrypt_wrap(data: Vec<u8>, public_key: Vec<u8>) -> Result<Uint8Array, JsValue> {
+    let data = Zeroizing::new(data);
+    let public_key = Zeroizing::new(public_key);
+    result(encrypt_wrap(&data, &public_key))
 }
 
 #[wasm_bindgen]
-pub fn bbp_decrypt_wrap(envelope: &[u8], private_key: &[u8]) -> Result<Vec<u8>, JsValue> {
-    decrypt_wrap(envelope, private_key).map_err(error)
+pub fn bbp_decrypt_wrap(envelope: Vec<u8>, private_key: Vec<u8>) -> Result<Uint8Array, JsValue> {
+    let envelope = Zeroizing::new(envelope);
+    let private_key = Zeroizing::new(private_key);
+    result(decrypt_wrap(&envelope, &private_key))
 }
 
 #[wasm_bindgen]
-pub fn bbp_encrypt_content(plaintext: &[u8], content_key: &[u8]) -> Result<Vec<u8>, JsValue> {
-    encrypt_content(plaintext, content_key).map_err(error)
+pub fn bbp_encrypt_content(plaintext: Vec<u8>, content_key: Vec<u8>) -> Result<Uint8Array, JsValue> {
+    let plaintext = Zeroizing::new(plaintext);
+    let content_key = Zeroizing::new(content_key);
+    result(encrypt_content(&plaintext, &content_key))
 }
 
 #[wasm_bindgen]
-pub fn bbp_decrypt_content(ciphertext: &[u8], content_key: &[u8]) -> Result<Vec<u8>, JsValue> {
-    decrypt_content(ciphertext, content_key).map_err(error)
+pub fn bbp_decrypt_content(ciphertext: Vec<u8>, content_key: Vec<u8>) -> Result<Uint8Array, JsValue> {
+    let ciphertext = Zeroizing::new(ciphertext);
+    let content_key = Zeroizing::new(content_key);
+    result(decrypt_content(&ciphertext, &content_key))
 }
 
 #[wasm_bindgen]
-pub fn bbp_split_key(share_count: usize) -> Result<Vec<u8>, JsValue> {
-    split_key(share_count).map_err(error)
+pub fn bbp_split_key(share_count: usize) -> Result<Uint8Array, JsValue> {
+    result(split_key(share_count))
 }
 
 #[wasm_bindgen]
-pub fn bbp_random_bytes(length: usize) -> Result<Vec<u8>, JsValue> {
-    random_bytes_vec(length).map_err(error)
+pub fn bbp_random_bytes(length: usize) -> Result<Uint8Array, JsValue> {
+    result(random_bytes_vec(length))
 }
 
 #[wasm_bindgen]
-pub fn bbp_sha256(bytes: &[u8]) -> Vec<u8> {
-    sha256(bytes).to_vec()
+pub fn bbp_sha256(bytes: Vec<u8>) -> Uint8Array {
+    let bytes = Zeroizing::new(bytes);
+    output(sha256(&bytes).to_vec())
 }
