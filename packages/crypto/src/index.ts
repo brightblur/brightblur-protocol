@@ -36,8 +36,6 @@ export interface Keypair {
 export interface MultiGroupCiphertext {
 	ciphertext: Uint8Array;
 	wrappedKeys: Uint8Array[];
-	/** The raw content key used for encryption — caller must zeroise after use. */
-	contentKey: Uint8Array;
 }
 
 /** Options controlling how a wrap envelope is produced. */
@@ -130,10 +128,9 @@ export async function encrypt(
 		for (const publicKey of keyOrKeys) {
 			wrappedKeys.push(await bbp_encrypt_wrap(contentKey, publicKey, opts?.trialTag === true));
 		}
-		return { ciphertext, wrappedKeys, contentKey };
-	} catch (error) {
+		return { ciphertext, wrappedKeys };
+	} finally {
 		contentKey.fill(0);
-		throw error;
 	}
 }
 

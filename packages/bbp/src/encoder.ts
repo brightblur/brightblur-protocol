@@ -78,9 +78,6 @@ async function sealRegion(region: BbpRegionInput): Promise<CborEntity> {
 		? [region.recipientPublicKey, region.uploaderPublicKey]
 		: [region.recipientPublicKey];
 	const sealed = await encrypt(plaintext, recipients);
-	// The content key is the entity DEK; ownership transfers to us. It is fully
-	// released via `wrappedKeys`, so wipe our copy immediately.
-	sealed.contentKey.fill(0);
 	return { kind: 'region', body: sealed.ciphertext, wraps: sealed.wrappedKeys };
 }
 
