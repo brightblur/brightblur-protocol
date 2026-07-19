@@ -37,6 +37,11 @@ struct NativeBbpInspection {
 	var isBbp: Bool { carrier != nil && version != nil }
 }
 
+private struct NativeBbpBinding {
+	let superbox: [UInt8]
+	let ranges: [Range<Int>]
+}
+
 enum NativeBbpError: LocalizedError {
 	case malformed(String)
 
@@ -221,10 +226,10 @@ enum NativeBbpReader {
 			throw NativeBbpError.malformed("The image exceeds the BBP container byte limit.")
 		}
 		let bytes = Array(data)
-		guard let carrier = detectCarrier(bytes), let superbox = findSuperbox(bytes, carrier: carrier) else {
+		guard let carrier = detectCarrier(bytes), let binding = findBinding(bytes, carrier: carrier) else {
 			return NativeBbpInspection(carrier: nil, version: nil, entities: [], safeBaseHash: nil)
 		}
-		guard let cbor = readCbor(from: superbox) else {
+		guard let cbor = readCbor(from: binding.superbox) else {
 			throw NativeBbpError.malformed("A BBP carrier was found, but its JUMBF payload is invalid.")
 		}
 		var decoder = NativeCborDecoder(cbor)
@@ -267,7 +272,7 @@ enum NativeBbpReader {
 			}
 			entities.append(NativeBbpEntity(kind: kind, body: body, wraps: wraps))
 		}
-		let safeBase = stripBinding(bytes, carrier: carrier, superbox: superbox)
+		let safeBase = stripBinding(bytes, carrier: carrier, binding: binding)
 		let safeBaseHash = Data(SHA256.hash(data: Data(safeBase)))
 		return NativeBbpInspection(carrier: carrier, version: version, entities: entities, safeBaseHash: safeBaseHash)
 	}
@@ -332,46 +337,21 @@ enum NativeBbpReader {
 		return isHeif(bytes) ? .heif : nil
 	}
 
-	private static func findSuperbox(_ bytes: [UInt8], carrier: NativeBbpCarrier) -> [UInt8]? {
+	private static func findBinding(_ bytes: [UInt8], carrier: NativeBbpCarrier) -> NativeBbpBinding? {
 		switch carrier {
-		case .webp: return findWebpSuperbox(bytes)
-		case .jpeg: return findJpegSuperbox(bytes)
-		case .png: return findPngSuperbox(bytes)
-		case .heif: return findHeifSuperbox(bytes)
+		case .webp: return findWebpBinding(bytes)
+		case .jpeg: return findJpegBinding(bytes)
+		case .png: return findPngBinding(bytes)
+		case .heif: return findHeifBinding(bytes)
 		}
 	}
 
-	private static func stripBinding(_ bytes: [UInt8], carrier: NativeBbpCarrier, superbox: [UInt8]) -> [UInt8] {
-		if carrier == .jpeg {
-			let stripped = stripFragmentedJpegBinding(bytes)
-			if stripped.count != bytes.count { return stripped }
-		}
-		guard let payloadRange = bytes.firstRange(of: superbox) else { return bytes }
-		var removal: Range<Int>
-		switch carrier {
-		case .webp:
-			guard payloadRange.lowerBound >= 8 else { return bytes }
-			let start = payloadRange.lowerBound - 8
-			let payloadLength = Int(readUInt32LE(bytes, start + 4))
-			removal = start..<(payloadRange.lowerBound + payloadLength + (payloadLength & 1))
-		case .png:
-			guard payloadRange.lowerBound >= 8 else { return bytes }
-			removal = (payloadRange.lowerBound - 8)..<(payloadRange.upperBound + 4)
-		case .heif:
-			guard payloadRange.lowerBound >= 24 else { return bytes }
-			let start = payloadRange.lowerBound - 24
-			let size = Int(readUInt32BE(bytes, start))
-			removal = start..<(start + size)
-		case .jpeg:
-			if payloadRange.count == superbox.count, payloadRange.lowerBound >= 4,
-			   bytes[payloadRange.lowerBound - 4] == 0xff, bytes[payloadRange.lowerBound - 3] == 0xeb {
-				removal = (payloadRange.lowerBound - 4)..<payloadRange.upperBound
-			} else {
-				return stripFragmentedJpegBinding(bytes)
-			}
-		}
+	private static func stripBinding(_ bytes: [UInt8], carrier: NativeBbpCarrier, binding: NativeBbpBinding) -> [UInt8] {
 		var result = bytes
-		result.removeSubrange(removal)
+		for range in binding.ranges.sorted(by: { $0.lowerBound > $1.lowerBound }) {
+			guard range.lowerBound >= 0, range.upperBound <= result.count else { return bytes }
+			result.removeSubrange(range)
+		}
 		if carrier == .webp {
 			let length = UInt32(result.count - 8)
 			result[4] = UInt8(length)
@@ -379,35 +359,6 @@ enum NativeBbpReader {
 			result[6] = UInt8(length >> 16)
 			result[7] = UInt8(length >> 24)
 		}
-		return result
-	}
-
-	private static func stripFragmentedJpegBinding(_ bytes: [UInt8]) -> [UInt8] {
-		var ranges: [Range<Int>] = []
-		var offset = 2
-		while offset + 4 <= bytes.count {
-			let start = offset
-			guard bytes[offset] == 0xff else { break }
-			while offset < bytes.count && bytes[offset] == 0xff { offset += 1 }
-			guard offset < bytes.count else { break }
-			let marker = bytes[offset]
-			offset += 1
-			if marker == 0xda || marker == 0xd9 { break }
-			if marker == 0x01 || (0xd0...0xd9).contains(marker) { continue }
-			guard offset + 2 <= bytes.count else { break }
-			let length = Int(readUInt16BE(bytes, offset))
-			guard length >= 2, offset <= bytes.count - length else { break }
-			let payloadStart = offset + 2
-			let end = offset + length
-			if marker == 0xeb, end - payloadStart >= 9,
-			   Array(bytes[payloadStart..<(payloadStart + 4)]) == jpegMagic,
-			   bytes[payloadStart + 4] == 1 {
-				ranges.append(start..<end)
-			}
-			offset = end
-		}
-		var result = bytes
-		for range in ranges.reversed() { result.removeSubrange(range) }
 		return result
 	}
 
@@ -432,7 +383,7 @@ enum NativeBbpReader {
 		return (String(bytes: bytes[(offset + 4)..<(offset + 8)], encoding: .ascii) ?? "", Array(bytes[(offset + 8)..<(offset + length)]), offset + length)
 	}
 
-	private static func findWebpSuperbox(_ bytes: [UInt8]) -> [UInt8]? {
+	private static func findWebpBinding(_ bytes: [UInt8]) -> NativeBbpBinding? {
 		guard bytes.count >= 12 else { return nil }
 		let bodyLength = Int(readUInt32LE(bytes, 4))
 		guard bodyLength == bytes.count - 8 else { return nil }
@@ -441,16 +392,20 @@ enum NativeBbpReader {
 			let length = Int(readUInt32LE(bytes, offset + 4))
 			let payloadStart = offset + 8
 			guard length >= 0, payloadStart <= bytes.count - length else { return nil }
+			let end = payloadStart + length + (length & 1)
+			guard end <= bytes.count else { return nil }
 			if ascii(bytes, at: offset, equals: "JUMB") {
 				let payload = Array(bytes[payloadStart..<(payloadStart + length)])
-				if readCbor(from: payload) != nil { return payload }
+				if readCbor(from: payload) != nil {
+					return NativeBbpBinding(superbox: payload, ranges: [offset..<end])
+				}
 			}
-			offset = payloadStart + length + (length & 1)
+			offset = end
 		}
 		return nil
 	}
 
-	private static func findPngSuperbox(_ bytes: [UInt8]) -> [UInt8]? {
+	private static func findPngBinding(_ bytes: [UInt8]) -> NativeBbpBinding? {
 		var offset = 8
 		while offset + 12 <= bytes.count {
 			let length = Int(readUInt32BE(bytes, offset))
@@ -460,7 +415,9 @@ enum NativeBbpReader {
 			let typeStart = offset + 4
 			if ascii(bytes, at: typeStart, equals: "bBPj") {
 				let payload = Array(bytes[dataStart..<dataEnd])
-				if readCbor(from: payload) != nil { return payload }
+				if readCbor(from: payload) != nil {
+					return NativeBbpBinding(superbox: payload, ranges: [offset..<(dataEnd + 4)])
+				}
 			}
 			if ascii(bytes, at: typeStart, equals: "IEND") { break }
 			offset = dataEnd + 4
@@ -468,12 +425,14 @@ enum NativeBbpReader {
 		return nil
 	}
 
-	private static func findJpegSuperbox(_ bytes: [UInt8]) -> [UInt8]? {
+	private static func findJpegBinding(_ bytes: [UInt8]) -> NativeBbpBinding? {
 		guard bytes.count >= 2 else { return nil }
 		var offset = 2
 		var fragments: [Int: [UInt8]] = [:]
+		var fragmentRanges: [Int: Range<Int>] = [:]
 		var fragmentCount: Int?
 		while offset + 1 < bytes.count {
+			let start = offset
 			guard bytes[offset] == 0xff else { return nil }
 			while offset < bytes.count && bytes[offset] == 0xff { offset += 1 }
 			guard offset < bytes.count else { return nil }
@@ -488,13 +447,18 @@ enum NativeBbpReader {
 			let payloadEnd = offset + length
 			if marker == 0xeb {
 				let payload = Array(bytes[payloadStart..<payloadEnd])
-				if readCbor(from: payload) != nil { return payload }
+				if readCbor(from: payload) != nil {
+					return NativeBbpBinding(superbox: payload, ranges: [start..<payloadEnd])
+				}
 				if payload.count >= 9, Array(payload.prefix(4)) == jpegMagic, payload[4] == 1 {
 					let sequence = Int(readUInt16BE(payload, 5))
 					let count = Int(readUInt16BE(payload, 7))
 					if count > 0 && sequence < count {
 						if fragmentCount == nil { fragmentCount = count }
-						if fragmentCount == count { fragments[sequence] = Array(payload[9...]) }
+						if fragmentCount == count {
+							fragments[sequence] = Array(payload[9...])
+							fragmentRanges[sequence] = start..<payloadEnd
+						}
 					}
 				}
 			}
@@ -506,10 +470,14 @@ enum NativeBbpReader {
 			guard let fragment = fragments[index] else { return nil }
 			result.append(contentsOf: fragment)
 		}
-		return readCbor(from: result) == nil ? nil : result
+		guard readCbor(from: result) != nil else { return nil }
+		return NativeBbpBinding(
+			superbox: result,
+			ranges: (0..<count).compactMap { fragmentRanges[$0] }
+		)
 	}
 
-	private static func findHeifSuperbox(_ bytes: [UInt8]) -> [UInt8]? {
+	private static func findHeifBinding(_ bytes: [UInt8]) -> NativeBbpBinding? {
 		var offset = 0
 		while offset + 8 <= bytes.count {
 			let start = offset
@@ -520,7 +488,7 @@ enum NativeBbpReader {
 			if size32 == 1 {
 				guard start + 16 <= bytes.count else { return nil }
 				let extended = readUInt64BE(bytes, start + 8)
-				guard extended >= 16, extended <= UInt64(Int.max) else { return nil }
+				guard extended >= 16, extended <= UInt64(bytes.count - start) else { return nil }
 				header = 16
 				end = start + Int(extended)
 			} else if size32 == 0 {
@@ -529,16 +497,21 @@ enum NativeBbpReader {
 			} else {
 				guard size32 >= 8 else { return nil }
 				header = 8
+				guard Int(size32) <= bytes.count - start else { return nil }
 				end = start + Int(size32)
 			}
 			guard end > start, end <= bytes.count else { return nil }
 			if type == "uuid", end >= start + header + 16, Array(bytes[(start + header)..<(start + header + 16)]) == bbpUUID {
 				let payload = Array(bytes[(start + header + 16)..<end])
-				if readCbor(from: payload) != nil { return payload }
+				if readCbor(from: payload) != nil {
+					return NativeBbpBinding(superbox: payload, ranges: [start..<end])
+				}
 			}
 			if type == "jumb" {
 				let payload = Array(bytes[start..<end])
-				if readCbor(from: payload) != nil { return payload }
+				if readCbor(from: payload) != nil {
+					return NativeBbpBinding(superbox: payload, ranges: [start..<end])
+				}
 			}
 			offset = end
 		}

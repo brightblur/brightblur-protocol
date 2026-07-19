@@ -61,6 +61,20 @@ final class NativePreviewTests: XCTestCase {
 		] + Array("WEBP".utf8) + body)
 	}
 
+	private func extendedBox(_ type: String, _ content: [UInt8]) -> [UInt8] {
+		let length = UInt64(content.count + 16)
+		return [0, 0, 0, 1] + Array(type.utf8) + [
+			UInt8(truncatingIfNeeded: length >> 56),
+			UInt8(truncatingIfNeeded: length >> 48),
+			UInt8(truncatingIfNeeded: length >> 40),
+			UInt8(truncatingIfNeeded: length >> 32),
+			UInt8(truncatingIfNeeded: length >> 24),
+			UInt8(truncatingIfNeeded: length >> 16),
+			UInt8(truncatingIfNeeded: length >> 8),
+			UInt8(truncatingIfNeeded: length)
+		] + content
+	}
+
 	func testNativeMnemonicDerivationMatchesRustVector() {
 		let seed = NativeCrypto.deriveMasterSeed(from: phraseA)
 		XCTAssertEqual(seed?.count, 96)
@@ -106,6 +120,21 @@ final class NativePreviewTests: XCTestCase {
 		let inspection = try NativeBbpReader.inspect(container)
 
 		XCTAssertEqual(inspection.safeBaseHash, Data(SHA256.hash(data: expectedBase)))
+	}
+
+	func testNativeReaderStripsExtendedSizeHeifBindings() throws {
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x80]
+		let binding = superbox(withCbor: payload)
+		let fileType = box("ftyp", Array("heic".utf8) + [0, 0, 0, 0])
+		let uuid: [UInt8] = [
+			0x62, 0x62, 0x70, 0x2d, 0x42, 0x42, 0x50, 0x31,
+			0x9c, 0x1d, 0x4e, 0x7a, 0xa5, 0x33, 0x00, 0x01
+		]
+		let container = Data(fileType + extendedBox("uuid", uuid + binding))
+
+		let inspection = try NativeBbpReader.inspect(container)
+
+		XCTAssertEqual(inspection.safeBaseHash, Data(SHA256.hash(data: Data(fileType))))
 	}
 
 	func testNativeReaderRejectsDuplicateMapKeys() {
