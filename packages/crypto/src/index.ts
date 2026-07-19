@@ -70,6 +70,11 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 	return bytesToHex(await bbp_sha256(bytes));
 }
 
+/** SHA-256 bytes through the shared Rust core. */
+export async function sha256Bytes(bytes: Uint8Array): Promise<Uint8Array> {
+	return bbp_sha256(bytes);
+}
+
 /** Canonicalise a recovery phrase before deriving its master seed. */
 export function canonicaliseMnemonic(mnemonic: string): string {
 	return mnemonic.normalize('NFKD').trim().replace(/\s+/g, ' ').toLowerCase();

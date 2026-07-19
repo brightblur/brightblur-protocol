@@ -229,6 +229,7 @@ RegionBody = {
   },
   epoch:     uint,
   pixels:    bytes,
+	baseHash:  bytes,
   landmarks: bytes?
 }
 ```
@@ -245,6 +246,7 @@ IntersectionBody = {
   },
   epochs: [ uint, uint, ... ],
   pixels: bytes
+	baseHash: bytes
 }
 ```
 
@@ -260,6 +262,12 @@ image codec the viewer supports and is scaled to `bbox` during composition.
 identifies a region's group-key generation. For an intersection, `epochs`
 contains one generation for each wrap in the same order. These values are
 informational and grant no authority by themselves.
+
+`baseHash` MUST be the 32-byte SHA-256 digest of the complete carrier after its
+BBP binding has been removed and any required carrier normalisation has been
+applied. A decoder MUST compare the authenticated value with the digest of the
+safe base it will render, and MUST NOT paint an entity when they differ. This
+prevents valid encrypted entities from being transplanted onto another image.
 
 ### 5.3 Intersection key
 

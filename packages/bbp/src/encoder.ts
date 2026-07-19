@@ -23,9 +23,9 @@
  * anonymous wrap construction are unchanged.
  */
 
-import { combineKey, encrypt, encryptWithContentKey, splitKey } from '@brightblur/crypto';
+import { combineKey, encrypt, encryptWithContentKey, sha256Bytes, splitKey } from '@brightblur/crypto';
 import { cborEncode, type CborValue } from './cbor';
-import { embedBbpPayload } from './container';
+import { embedBbpPayload, normaliseBbpBase } from './container';
 import {
 	BBP_VERSION,
 	type BbpEncodeInput,
@@ -52,8 +52,14 @@ function bboxToCbor(bbox: BoundingBox): CborValue {
 /** Body plaintext = `{ bbox, landmarks?, epoch, pixels }` (format.md §5).
  *  Exported so other seal paths build a region-entity body the same way
  *  publish does (the bbox lives inside the AEAD, never a plaintext wire field). */
-export function encodeBody(bbox: BoundingBox, epoch: number, pixels: Uint8Array, landmarks?: Uint8Array): Uint8Array {
-	const body: { [k: string]: CborValue } = { bbox: bboxToCbor(bbox) };
+export function encodeBody(
+	bbox: BoundingBox,
+	epoch: number,
+	pixels: Uint8Array,
+	baseHash: Uint8Array,
+	landmarks?: Uint8Array
+): Uint8Array {
+	const body: { [k: string]: CborValue } = { bbox: bboxToCbor(bbox), baseHash };
 	if (landmarks) body.landmarks = landmarks;
 	body.epoch = epoch;
 	body.pixels = pixels;
@@ -63,13 +69,14 @@ export function encodeBody(bbox: BoundingBox, epoch: number, pixels: Uint8Array,
 function encodeIntersectionBody(
 	bbox: BoundingBox,
 	epochs: number[],
-	pixels: Uint8Array
+	pixels: Uint8Array,
+	baseHash: Uint8Array
 ): Uint8Array {
-	return cborEncode({ bbox: bboxToCbor(bbox), epochs, pixels });
+	return cborEncode({ bbox: bboxToCbor(bbox), epochs, pixels, baseHash });
 }
 
-async function sealRegion(region: BbpRegionInput): Promise<CborEntity> {
-	const plaintext = encodeBody(region.bbox, region.epoch, region.pixels, region.landmarks);
+async function sealRegion(region: BbpRegionInput, baseHash: Uint8Array): Promise<CborEntity> {
+	const plaintext = encodeBody(region.bbox, region.epoch, region.pixels, baseHash, region.landmarks);
 	// Seal the DEK to the tagged group's epoch key AND — when supplied — the
 	// uploader's own account key (the second wrap, §8). The wrap order is fixed:
 	// wraps[0] = group, wraps[1] = uploader. A viewer trial-decrypts each wrap; the
@@ -77,18 +84,23 @@ async function sealRegion(region: BbpRegionInput): Promise<CborEntity> {
 	const recipients = region.uploaderPublicKey
 		? [region.recipientPublicKey, region.uploaderPublicKey]
 		: [region.recipientPublicKey];
-	const sealed = await encrypt(plaintext, recipients);
-	return { kind: 'region', body: sealed.ciphertext, wraps: sealed.wrappedKeys };
+	try {
+		const sealed = await encrypt(plaintext, recipients);
+		return { kind: 'region', body: sealed.ciphertext, wraps: sealed.wrappedKeys };
+	} finally {
+		plaintext.fill(0);
+	}
 }
 
-async function sealIntersection(inter: BbpIntersectionInput): Promise<CborEntity> {
+async function sealIntersection(inter: BbpIntersectionInput, baseHash: Uint8Array): Promise<CborEntity> {
 	if (inter.recipients.length < 2) {
 		throw new Error('A BBP intersection requires at least two recipients');
 	}
 	const plaintext = encodeIntersectionBody(
 		inter.bbox,
 		inter.recipients.map(({ epoch }) => epoch),
-		inter.pixels
+		inter.pixels,
+		baseHash
 	);
 	const shares = await splitKey(inter.recipients.length);
 	const K = combineKey(shares);
@@ -99,6 +111,7 @@ async function sealIntersection(inter: BbpIntersectionInput): Promise<CborEntity
 		);
 		return { kind: 'intersection', body, wraps };
 	} finally {
+		plaintext.fill(0);
 		K.fill(0);
 		for (const share of shares) share.fill(0);
 	}
@@ -121,19 +134,25 @@ function shuffleInPlace<T>(items: T[]): void {
 }
 
 export async function bbpEncode(input: BbpEncodeInput): Promise<Uint8Array> {
-	const entities: CborEntity[] = [
-		...(await Promise.all(input.regions.map(sealRegion))),
-		...(await Promise.all(input.intersections.map(sealIntersection)))
-	];
+	const base = normaliseBbpBase(input.base);
+	const baseHash = await sha256Bytes(base);
+	try {
+		const entities: CborEntity[] = [
+			...(await Promise.all(input.regions.map((region) => sealRegion(region, baseHash)))),
+			...(await Promise.all(input.intersections.map((intersection) => sealIntersection(intersection, baseHash))))
+		];
 
-	shuffleInPlace(entities);
+		shuffleInPlace(entities);
 
-	const payload: CborValue = {
-		v: input.version ?? BBP_VERSION,
-		entities: entities.map((e) => ({ kind: e.kind, body: e.body, wraps: e.wraps }))
-	};
+		const payload: CborValue = {
+			v: input.version ?? BBP_VERSION,
+			entities: entities.map((e) => ({ kind: e.kind, body: e.body, wraps: e.wraps }))
+		};
 
-	return embedBbpPayload(input.base, cborEncode(payload));
+		return embedBbpPayload(base, cborEncode(payload));
+	} finally {
+		baseHash.fill(0);
+	}
 }
 
 /**
@@ -147,6 +166,9 @@ export async function bbpEncode(input: BbpEncodeInput): Promise<Uint8Array> {
 export async function bbpEncodeContainer(
 	input: BbpContainerEncodeInput
 ): Promise<BbpEncodeContainerResult> {
+	const base = normaliseBbpBase(input.base);
+	const baseHash = await sha256Bytes(base);
+	try {
 	type AclDraft =
 		| { kind: 'region'; groupId: string; epochGeneration: number }
 		| { kind: 'intersection'; groups: { groupId: string; epochGeneration: number }[] };
@@ -154,13 +176,13 @@ export async function bbpEncodeContainer(
 	const pairs: Pair[] = [
 		...(await Promise.all(
 			input.regions.map(async (region): Promise<Pair> => ({
-				entity: await sealRegion(region),
+					entity: await sealRegion(region, baseHash),
 				acl: { kind: 'region', groupId: region.groupId, epochGeneration: region.epoch }
 			}))
 		)),
 		...(await Promise.all(
 			input.intersections.map(async (ix): Promise<Pair> => ({
-				entity: await sealIntersection(ix),
+					entity: await sealIntersection(ix, baseHash),
 				acl: {
 					kind: 'intersection',
 					groups: ix.recipients.map(({ groupId, epoch }) => ({
@@ -179,6 +201,9 @@ export async function bbpEncodeContainer(
 		entities: pairs.map((p) => ({ kind: p.entity.kind, body: p.entity.body, wraps: p.entity.wraps }))
 	};
 	const entityAcls: EntityAcl[] = pairs.map((p, index) => ({ ...p.acl, index }) as EntityAcl);
-	const container = embedBbpPayload(input.base, cborEncode(payload));
+	const container = embedBbpPayload(base, cborEncode(payload));
 	return { container, entityAcls };
+	} finally {
+		baseHash.fill(0);
+	}
 }

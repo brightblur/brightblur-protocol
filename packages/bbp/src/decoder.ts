@@ -1,4 +1,4 @@
-import { combineKey, decrypt, decryptWithContentKey } from '@brightblur/crypto';
+import { combineKey, decrypt, decryptWithContentKey, sha256Bytes } from '@brightblur/crypto';
 import { cborDecode, type CborValue } from './cbor';
 import { extractBbpPayload, stripBbpPayload } from './container';
 import type {
@@ -40,7 +40,8 @@ export function decodeBody(bytes: Uint8Array): {
 	bbox: BoundingBox;
 	epoch: number;
 	pixels: Uint8Array;
-	landmarks?: Uint8Array;
+		landmarks?: Uint8Array;
+		baseHash: Uint8Array;
 } {
 	const m = asMap(cborDecode(bytes));
 	const bb = asMap(m.bbox);
@@ -50,10 +51,11 @@ export function decodeBody(bytes: Uint8Array): {
 		width: asNumber(bb.width),
 		height: asNumber(bb.height)
 	};
-	const result: { bbox: BoundingBox; epoch: number; pixels: Uint8Array; landmarks?: Uint8Array } = {
+	const result: { bbox: BoundingBox; epoch: number; pixels: Uint8Array; landmarks?: Uint8Array; baseHash: Uint8Array } = {
 		bbox,
 		epoch: asNumber(m.epoch),
-		pixels: asBytes(m.pixels)
+		pixels: asBytes(m.pixels),
+		baseHash: asBytes(m.baseHash)
 	};
 	if (m.landmarks !== undefined) result.landmarks = asBytes(m.landmarks);
 	return result;
@@ -62,7 +64,7 @@ export function decodeBody(bytes: Uint8Array): {
 function decodeIntersectionBody(
 	bytes: Uint8Array,
 	expectedArity: number
-): Omit<DecodedIntersection, 'kind'> {
+): Omit<DecodedIntersection, 'kind'> & { baseHash: Uint8Array } {
 	const m = asMap(cborDecode(bytes));
 	const bb = asMap(m.bbox);
 	const epochs = asArray(m.epochs).map(asNumber);
@@ -77,8 +79,15 @@ function decodeIntersectionBody(
 			height: asNumber(bb.height)
 		},
 		epochs,
-		pixels: asBytes(m.pixels)
+		pixels: asBytes(m.pixels),
+		baseHash: asBytes(m.baseHash)
 	};
+}
+
+function assertBaseHash(actual: Uint8Array, expected: Uint8Array): void {
+	if (actual.length !== expected.length || actual.some((byte, index) => byte !== expected[index])) {
+		throw new BbpStructureError('encrypted entity safe base hash does not match its carrier');
+	}
 }
 
 async function trialUnwrap(
@@ -153,6 +162,8 @@ async function decodeContainer(
 		throw new BbpStructureError(`unsupported payload version ${String(version)}`);
 	}
 	const rawEntities = asArray(payload.entities);
+	const baseImageBytes = stripBbpPayload(container);
+	const baseHash = await sha256Bytes(baseImageBytes);
 	const regions: DecodedRegion[] = [];
 	const intersections: DecodedIntersection[] = [];
 	for (const raw of rawEntities) {
@@ -162,16 +173,34 @@ async function decodeContainer(
 		const wraps = asArray(entity.wraps).map(asBytes);
 		if (kind === 'region') {
 			const plaintext = await openRegion(body, wraps, candidatePrivateKeys);
-			if (plaintext) regions.push({ kind, ...decodeBody(plaintext) });
+			if (plaintext) {
+				try {
+					const decoded = decodeBody(plaintext);
+					assertBaseHash(decoded.baseHash, baseHash);
+					const { baseHash: _baseHash, ...region } = decoded;
+					regions.push({ kind, ...region });
+				} finally {
+					plaintext.fill(0);
+				}
+			}
 		} else if (kind === 'intersection') {
 			const plaintext = await openIntersection(body, wraps, candidatePrivateKeys);
-			if (plaintext) intersections.push({ kind, ...decodeIntersectionBody(plaintext, wraps.length) });
+			if (plaintext) {
+				try {
+					const decoded = decodeIntersectionBody(plaintext, wraps.length);
+					assertBaseHash(decoded.baseHash, baseHash);
+					const { baseHash: _baseHash, ...intersection } = decoded;
+					intersections.push({ kind, ...intersection });
+				} finally {
+					plaintext.fill(0);
+				}
+			}
 		}
 	}
 	return {
 		format: 'bbp',
 		version,
-		baseImageBytes: stripBbpPayload(container),
+		baseImageBytes,
 		regions,
 		intersections
 	};

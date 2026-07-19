@@ -541,9 +541,8 @@ export function detectBbpCarrier(bytes: Uint8Array): BbpCarrier | null {
 }
 
 /** Embed a CBOR payload as a BBP JUMBF box in a supported image carrier. */
-export function embedBbpPayload(base: Uint8Array, cborPayload: Uint8Array): Uint8Array {
+export function normaliseBbpBase(base: Uint8Array): Uint8Array {
 	const cleanBase = stripBbpPayload(base);
-	const superbox = buildJumbfSuperbox(cborPayload);
 	const carrier = detectBbpCarrier(cleanBase);
 	if (carrier === 'webp') {
 		const parsed = parseRiff(cleanBase)!;
@@ -551,6 +550,22 @@ export function embedBbpPayload(base: Uint8Array, cborPayload: Uint8Array): Uint
 			fourCC: c.fourCC,
 			payload: cleanBase.slice(c.payloadStart, c.payloadStart + c.payloadLen)
 		})));
+		return buildWebp(chunks);
+	}
+	return cleanBase;
+}
+
+/** Embed a CBOR payload as a BBP JUMBF box in a supported image carrier. */
+export function embedBbpPayload(base: Uint8Array, cborPayload: Uint8Array): Uint8Array {
+	const cleanBase = normaliseBbpBase(base);
+	const superbox = buildJumbfSuperbox(cborPayload);
+	const carrier = detectBbpCarrier(cleanBase);
+	if (carrier === 'webp') {
+		const parsed = parseRiff(cleanBase)!;
+		const chunks: WebpChunk[] = parsed.map((c) => ({
+			fourCC: c.fourCC,
+			payload: cleanBase.slice(c.payloadStart, c.payloadStart + c.payloadLen)
+		}));
 		chunks.push({ fourCC: JUMB_FOURCC, payload: superbox });
 		return buildWebp(chunks);
 	}

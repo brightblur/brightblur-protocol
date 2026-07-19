@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum NativeBbpCarrier: String {
@@ -24,12 +25,14 @@ struct NativeBbpBody {
 	let epoch: Int?
 	let epochs: [Int]
 	let pixels: Data
+	let baseHash: Data
 }
 
 struct NativeBbpInspection {
 	let carrier: NativeBbpCarrier?
 	let version: Int?
 	let entities: [NativeBbpEntity]
+	let safeBaseHash: Data?
 
 	var isBbp: Bool { carrier != nil && version != nil }
 }
@@ -184,7 +187,7 @@ enum NativeBbpReader {
 	static func inspect(_ data: Data) throws -> NativeBbpInspection {
 		let bytes = Array(data)
 		guard let carrier = detectCarrier(bytes), let superbox = findSuperbox(bytes, carrier: carrier) else {
-			return NativeBbpInspection(carrier: nil, version: nil, entities: [])
+			return NativeBbpInspection(carrier: nil, version: nil, entities: [], safeBaseHash: nil)
 		}
 		guard let cbor = readCbor(from: superbox) else {
 			throw NativeBbpError.malformed("A BBP carrier was found, but its JUMBF payload is invalid.")
@@ -209,7 +212,9 @@ enum NativeBbpReader {
 			guard wraps.count == rawWraps.count else { return nil }
 			return NativeBbpEntity(kind: kind, body: body, wraps: wraps)
 		}
-		return NativeBbpInspection(carrier: carrier, version: version, entities: entities)
+		let safeBase = stripBinding(bytes, carrier: carrier, superbox: superbox)
+		let safeBaseHash = Data(SHA256.hash(data: Data(safeBase)))
+		return NativeBbpInspection(carrier: carrier, version: version, entities: entities, safeBaseHash: safeBaseHash)
 	}
 
 	static func decodeBody(_ data: Data, kind: String, wrapCount: Int) throws -> NativeBbpBody {
@@ -220,7 +225,9 @@ enum NativeBbpReader {
 			  let y = number(bbox["y"]),
 			  let width = number(bbox["width"]),
 			  let height = number(bbox["height"]),
-			  case .bytes(let pixels) = body["pixels"] else {
+			  case .bytes(let pixels) = body["pixels"],
+			  case .bytes(let baseHash) = body["baseHash"],
+			  baseHash.count == 32 else {
 			throw NativeBbpError.malformed("Encrypted BBP entity body is malformed.")
 		}
 		switch kind {
@@ -228,14 +235,14 @@ enum NativeBbpReader {
 			guard let epoch = protocolInteger(body["epoch"]) else {
 				throw NativeBbpError.malformed("Encrypted BBP region metadata is malformed.")
 			}
-			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: epoch, epochs: [], pixels: pixels)
+			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: epoch, epochs: [], pixels: pixels, baseHash: baseHash)
 		case "intersection":
 			guard let epochs = numbers(body["epochs"]),
 				  epochs.count >= 2,
 				  epochs.count == wrapCount else {
 				throw NativeBbpError.malformed("Encrypted BBP intersection metadata is malformed.")
 			}
-			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: nil, epochs: epochs, pixels: pixels)
+			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: nil, epochs: epochs, pixels: pixels, baseHash: baseHash)
 		default:
 			throw NativeBbpError.malformed("Encrypted BBP entity kind is unsupported.")
 		}
@@ -272,6 +279,76 @@ enum NativeBbpReader {
 		case .png: return findPngSuperbox(bytes)
 		case .heif: return findHeifSuperbox(bytes)
 		}
+	}
+
+	private static func stripBinding(_ bytes: [UInt8], carrier: NativeBbpCarrier, superbox: [UInt8]) -> [UInt8] {
+		if carrier == .jpeg {
+			let stripped = stripFragmentedJpegBinding(bytes)
+			if stripped.count != bytes.count { return stripped }
+		}
+		guard let payloadRange = bytes.firstRange(of: superbox) else { return bytes }
+		var removal: Range<Int>
+		switch carrier {
+		case .webp:
+			guard payloadRange.lowerBound >= 8 else { return bytes }
+			let start = payloadRange.lowerBound - 8
+			let payloadLength = Int(readUInt32LE(bytes, start + 4))
+			removal = start..<(payloadRange.lowerBound + payloadLength + (payloadLength & 1))
+		case .png:
+			guard payloadRange.lowerBound >= 8 else { return bytes }
+			removal = (payloadRange.lowerBound - 8)..<(payloadRange.upperBound + 4)
+		case .heif:
+			guard payloadRange.lowerBound >= 24 else { return bytes }
+			let start = payloadRange.lowerBound - 24
+			let size = Int(readUInt32BE(bytes, start))
+			removal = start..<(start + size)
+		case .jpeg:
+			if payloadRange.count == superbox.count, payloadRange.lowerBound >= 4,
+			   bytes[payloadRange.lowerBound - 4] == 0xff, bytes[payloadRange.lowerBound - 3] == 0xeb {
+				removal = (payloadRange.lowerBound - 4)..<payloadRange.upperBound
+			} else {
+				return stripFragmentedJpegBinding(bytes)
+			}
+		}
+		var result = bytes
+		result.removeSubrange(removal)
+		if carrier == .webp {
+			let length = UInt32(result.count - 8)
+			result[4] = UInt8(length)
+			result[5] = UInt8(length >> 8)
+			result[6] = UInt8(length >> 16)
+			result[7] = UInt8(length >> 24)
+		}
+		return result
+	}
+
+	private static func stripFragmentedJpegBinding(_ bytes: [UInt8]) -> [UInt8] {
+		var ranges: [Range<Int>] = []
+		var offset = 2
+		while offset + 4 <= bytes.count {
+			let start = offset
+			guard bytes[offset] == 0xff else { break }
+			while offset < bytes.count && bytes[offset] == 0xff { offset += 1 }
+			guard offset < bytes.count else { break }
+			let marker = bytes[offset]
+			offset += 1
+			if marker == 0xda || marker == 0xd9 { break }
+			if marker == 0x01 || (0xd0...0xd9).contains(marker) { continue }
+			guard offset + 2 <= bytes.count else { break }
+			let length = Int(readUInt16BE(bytes, offset))
+			guard length >= 2, offset <= bytes.count - length else { break }
+			let payloadStart = offset + 2
+			let end = offset + length
+			if marker == 0xeb, end - payloadStart >= 9,
+			   Array(bytes[payloadStart..<(payloadStart + 4)]) == jpegMagic,
+			   bytes[payloadStart + 4] == 1 {
+				ranges.append(start..<end)
+			}
+			offset = end
+		}
+		var result = bytes
+		for range in ranges.reversed() { result.removeSubrange(range) }
+		return result
 	}
 
 	private static func readCbor(from superbox: [UInt8]) -> Data? {

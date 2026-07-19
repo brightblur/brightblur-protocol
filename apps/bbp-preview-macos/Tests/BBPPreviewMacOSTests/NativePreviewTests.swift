@@ -84,4 +84,26 @@ final class NativePreviewTests: XCTestCase {
 		XCTAssertEqual(model.state.openedEntities, 3)
 		XCTAssertTrue(model.privateKeys.allSatisfy(\.isDerived))
 	}
+
+	func testNativeViewerRejectsCropsAfterSafeBaseTampering() throws {
+		let fixtureURL = try XCTUnwrap(Bundle.module.url(
+			forResource: "native-fixture",
+			withExtension: "jpg",
+			subdirectory: "Fixtures"
+		))
+		var bytes = [UInt8](try Data(contentsOf: fixtureURL))
+		let marker = try XCTUnwrap((2..<(bytes.count - 5)).first { bytes[$0] == 0xff && bytes[$0 + 1] == 0xe0 })
+		bytes[marker + 4] ^= 0xff
+		let temporaryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+		try Data(bytes).write(to: temporaryURL)
+		defer { try? FileManager.default.removeItem(at: temporaryURL) }
+
+		let model = PreviewModel()
+		model.load(temporaryURL)
+		model.recoveryPhrase = phraseA
+		model.useRecoveryPhrase()
+
+		XCTAssertEqual(model.state.kind, .bbp)
+		XCTAssertEqual(model.state.openedEntities, 0)
+	}
 }

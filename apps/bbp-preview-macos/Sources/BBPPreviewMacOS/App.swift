@@ -29,6 +29,7 @@ struct NativePreviewState {
 	var openedEntities = 0
 	var entityCount = 0
 	var entities: [NativeBbpEntity] = []
+	var safeBaseHash: Data?
 }
 
 @MainActor
@@ -81,7 +82,8 @@ final class PreviewModel: ObservableObject {
 					version: inspection.version,
 					openedEntities: 0,
 					entityCount: inspection.entities.count,
-					entities: inspection.entities
+					entities: inspection.entities,
+					safeBaseHash: inspection.safeBaseHash
 				)
 			} else {
 				state = NativePreviewState(kind: .normal, message: "Plain image loaded natively.")
@@ -128,7 +130,9 @@ final class PreviewModel: ObservableObject {
 				guard shares.count == entity.wraps.count,
 					  let contentKey = NativeCrypto.combineIntersectionShares(shares),
 					  let plaintext = NativeCrypto.decryptContent(entity.body, contentKey: contentKey) else { return nil }
-				return try? NativeBbpReader.decodeBody(plaintext, kind: entity.kind, wrapCount: entity.wraps.count)
+					guard let body = try? NativeBbpReader.decodeBody(plaintext, kind: entity.kind, wrapCount: entity.wraps.count),
+						  body.baseHash == state.safeBaseHash else { return nil }
+					return body
 			}
 			guard entity.kind == "region" else { return nil }
 			for wrap in entity.wraps {
@@ -138,7 +142,8 @@ final class PreviewModel: ObservableObject {
 						plaintext,
 						kind: entity.kind,
 						wrapCount: entity.wraps.count
-					  ) else { continue }
+						  ),
+						  body.baseHash == state.safeBaseHash else { continue }
 				return body
 			}
 			return nil
