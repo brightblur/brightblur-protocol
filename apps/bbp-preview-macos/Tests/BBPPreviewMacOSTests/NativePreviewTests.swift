@@ -9,6 +9,23 @@ final class NativePreviewTests: XCTestCase {
 	private let phraseB = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 	private let phraseC = "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
 
+	private func box(_ type: String, _ content: [UInt8]) -> [UInt8] {
+		let length = UInt32(content.count + 8)
+		return [UInt8(length >> 24), UInt8(length >> 16), UInt8(length >> 8), UInt8(length)]
+			+ Array(type.utf8) + content
+	}
+
+	private func jpeg(withCbor cbor: [UInt8]) -> Data {
+		let uuid: [UInt8] = [
+			0x62, 0x62, 0x70, 0x2d, 0x42, 0x42, 0x50, 0x31,
+			0x9c, 0x1d, 0x4e, 0x7a, 0xa5, 0x33, 0x00, 0x01
+		]
+		let jumd = box("jumd", uuid + [0x03] + Array("brightblur.bbp".utf8) + [0])
+		let superbox = box("jumb", jumd + box("cbor", cbor))
+		let segmentLength = UInt16(superbox.count + 2)
+		return Data([0xff, 0xd8, 0xff, 0xeb, UInt8(segmentLength >> 8), UInt8(segmentLength)] + superbox + [0xff, 0xd9])
+	}
+
 	func testNativeMnemonicDerivationMatchesRustVector() {
 		let seed = NativeCrypto.deriveMasterSeed(from: phraseA)
 		XCTAssertEqual(seed?.count, 96)
@@ -28,6 +45,14 @@ final class NativePreviewTests: XCTestCase {
 		let combined = try XCTUnwrap(NativeCrypto.combineIntersectionShares(shares))
 		XCTAssertEqual(combined, Data(repeating: 0x69, count: 32))
 		XCTAssertNil(NativeCrypto.combineIntersectionShares([shares[0]]))
+	}
+
+	func testNativeReaderRejectsNonIntegralProtocolVersions() {
+		var bits = 1.5.bitPattern.bigEndian
+		let float = withUnsafeBytes(of: &bits) { Array($0) }
+		let payload = [0xa2, 0x61, 0x76, 0xfb] + float + [0x68] + Array("entities".utf8) + [0x80]
+
+		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload)))
 	}
 
 	func testFixtureStaysMaskedUntilNativeKeysAreLoaded() throws {
