@@ -8,7 +8,6 @@ import {
 	encrypt,
 	generateDeterministicKeypair,
 	generateKeypair,
-	matchesTrialTag,
 	splitKey
 } from './index';
 import {
@@ -95,13 +94,17 @@ describe('BBP encryption through Rust/WASM', () => {
 		await expect(decrypt(envelope, wrong.privateKey)).rejects.toThrow();
 	});
 
-	it('supports multi-recipient and trial-tagged wraps', async () => {
+	it('never emits the abandoned trial-tag envelope through legacy options', async () => {
 		const a = await generateKeypair();
 		const b = await generateKeypair();
 		const message = new TextEncoder().encode('two recipients');
-		const result = await encrypt(message, [a.publicKey, b.publicKey], { trialTag: true });
-		expect(await matchesTrialTag(result.wrappedKeys[0], a.privateKey)).toBe(true);
-		expect(await matchesTrialTag(result.wrappedKeys[0], b.privateKey)).toBe(false);
+		const legacyCall = encrypt as unknown as (
+			data: Uint8Array,
+			keys: Uint8Array[],
+			options: { trialTag: true }
+		) => Promise<{ ciphertext: Uint8Array; wrappedKeys: Uint8Array[] }>;
+		const result = await legacyCall(message, [a.publicKey, b.publicKey], { trialTag: true });
+		expect(result.wrappedKeys.every((wrap) => wrap[0] === 0x01)).toBe(true);
 		expect(await decrypt(result.ciphertext, result.wrappedKeys[0], a.privateKey)).toEqual(message);
 		expect(await decrypt(result.ciphertext, result.wrappedKeys[1], b.privateKey)).toEqual(message);
 	});

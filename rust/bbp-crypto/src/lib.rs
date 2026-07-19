@@ -632,6 +632,24 @@ mod tests {
     }
 
     #[test]
+    fn rejects_the_abandoned_trial_tag_envelope_version() {
+        let private_key = [7u8; 32];
+        let public_key = DecapsulationKey::from(private_key)
+            .encapsulation_key()
+            .to_bytes();
+        let plain = encrypt_wrap(b"test", public_key.as_slice(), false).unwrap();
+        let mut former_trial = Vec::with_capacity(plain.len() + 32);
+        former_trial.push(0x02);
+        former_trial.extend_from_slice(&[0u8; 32]);
+        former_trial.extend_from_slice(&plain[1..]);
+
+        assert_eq!(
+            decrypt_wrap(&former_trial, &private_key),
+            Err(Error::UnknownEnvelopeVersion)
+        );
+    }
+
+    #[test]
     fn matches_the_legacy_argon2_master_seed_vector() {
         let mnemonic =
             b"legal winner thank year wave sausage worth useful legal winner thank yellow";
