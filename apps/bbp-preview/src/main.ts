@@ -1,5 +1,5 @@
 import {
-	bbpEncode,
+	bbpEncodeLowLevel,
 	isBbpContainer,
 	type BoundingBox
 } from '@brightblur/bbp';
@@ -940,7 +940,7 @@ async function encryptPhoto(download: boolean): Promise<void> {
 				recipients: piece.keyIds.map((keyId) => ({ publicKey: parsedKeys.get(keyId)!, epoch: 0 }))
 			}))
 		);
-		const encoded = await bbpEncode({ base, regions, intersections });
+		const encoded = await bbpEncodeLowLevel({ base, regions, intersections });
 		const stem = sourceFileName.replace(/\.[^.]+$/, '') || 'photo';
 		const filename = `${stem}.bbp.${output.extension}`;
 		if (download) downloadBytes(encoded, filename, output.mime);

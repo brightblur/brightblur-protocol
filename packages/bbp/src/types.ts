@@ -4,7 +4,7 @@
  * This module defines the BBP container format types (encoder + decoder +
  * round-trip). It reuses the existing `@brightblur/crypto` envelopes verbatim —
  * it does NOT touch the hybrid combiner, the X-Wing/GMP swap, or the anonymous
- * trial-decrypt *wrap* transforms (later slices with their own audit). The second
+ * wrap transforms. The second
  * (uploader) wrap per region IS wired here: every published region seals its DEK to
  * both the group key and the uploader's account key (§8, `uploaderPublicKey`).
  *
@@ -37,13 +37,12 @@ export type EntityKind = 'region' | 'intersection';
  * epoch are sealed ALONGSIDE the pixels inside the AEAD body (the opacity change).
  *
  * `recipientPublicKey` is the tagged person-group's epoch public key — the FIRST
- * wrap. `uploaderPublicKey`, when present, is the uploader's own account key — the
+ * wrap. `uploaderPublicKey` is the uploader's own account key — the
  * SECOND (uploader) wrap (format.md §8), so the uploader keeps access to their own
  * uploads without ever holding the group key. A region sealed with both keys carries
  * exactly two wraps `[group, uploader]`, a constant count that leaks no audience
- * size. `bbpEncodeContainer` (the publish path) always supplies it — see
- * {@link BbpContainerRegionInput}, where it is required; the bare `bbpEncode` overload
- * leaves it optional so single-wrap fixtures still round-trip.
+ * size. Both conforming encoders require it. Single-wrap interoperability fixtures use
+ * {@link BbpLowLevelRegionInput} and {@link bbpEncodeLowLevel} explicitly.
  */
 export interface BbpRegionInput {
 	bbox: BoundingBox;
@@ -57,11 +56,14 @@ export interface BbpRegionInput {
 	recipientPublicKey: Uint8Array;
 	/**
 	 * The uploader's own account composite public key — the SECOND wrap (§8).
-	 * When present, the region DEK is additionally wrapped to it, so the uploader
-	 * can open the region via their account key even without the group key. Optional
-	 * here; REQUIRED on {@link BbpContainerRegionInput} (every published region carries
-	 * both wraps).
+	 * The region DEK is additionally wrapped to it, so the uploader
+	 * can open the region via their account key even without the group key.
 	 */
+	uploaderPublicKey: Uint8Array;
+}
+
+/** Low-level region input that MAY deliberately omit the uploader recovery wrap. */
+export interface BbpLowLevelRegionInput extends Omit<BbpRegionInput, 'uploaderPublicKey'> {
 	uploaderPublicKey?: Uint8Array;
 }
 
@@ -96,9 +98,12 @@ export interface BbpEncodeInput {
 }
 
 /** Explicitly low-level encoder input for interoperability and negative fixtures. */
-export interface BbpLowLevelEncodeInput extends BbpEncodeInput {
-	/** Payload version written verbatim. Normal authoring MUST use {@link bbpEncode}. */
-	version: number;
+export interface BbpLowLevelEncodeInput {
+	base: Uint8Array;
+	regions: BbpLowLevelRegionInput[];
+	intersections: BbpIntersectionInput[];
+	/** Payload version written verbatim. Defaults to BBP v1. */
+	version?: number;
 }
 
 /**
@@ -122,7 +127,6 @@ export type EntityAcl =
  *  and the uploader wrap (§8), so the count is constant across the publish path. */
 export interface BbpContainerRegionInput extends BbpRegionInput {
 	groupId: string;
-	uploaderPublicKey: Uint8Array;
 }
 
 export interface BbpContainerIntersectionRecipient extends BbpIntersectionRecipient {

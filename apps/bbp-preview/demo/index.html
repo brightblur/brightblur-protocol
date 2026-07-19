@@ -725,7 +725,8 @@ const bytes = await bbpEncode({
     bbox,
     epoch: 0,
     pixels: crop,
-    recipientPublicKey
+    recipientPublicKey,
+    uploaderPublicKey
   }],
   intersections: []
 });
@@ -739,7 +740,7 @@ viewer.privateKeys = [privateKey];</code></pre></article>
   strip(file): Uint8Array;
 };</code></pre></article>
 					</div>
-					<div class="doc-grid doc-stack"><article class="doc-card"><h3>Where to look</h3><p><code>packages/bbp/src/container.ts</code> contains the carrier dispatch and the WebP, JPEG, PNG, and HEIF bindings. <code>packages/bbp/src/encoder.ts</code> assembles the CBOR payload; <code>packages/bbp-viewer/src/index.ts</code> performs local trial-decryption and composition.</p></article><article class="doc-card"><h3>Conformance direction</h3><p>The format document is the normative starting point. The current implementation is a reference for the draft, not a claim that the draft has completed its independent security audit or final test-vector freeze.</p></article></div>
+					<div class="doc-grid doc-stack"><article class="doc-card"><h3>Where to look</h3><p><code>packages/bbp/src/container.ts</code> contains the carrier dispatch and the WebP, JPEG, PNG, and HEIF bindings. <code>packages/bbp/src/encoder.ts</code> assembles the CBOR payload; <code>packages/bbp-viewer/src/index.ts</code> attempts anonymous wraps locally and composes opened entities.</p></article><article class="doc-card"><h3>Conformance direction</h3><p>The format document is the normative starting point. The current implementation is a reference for the draft, not a claim that the draft has completed its independent security audit or final test-vector freeze.</p></article></div>
 				</div>
 			</section>
 		</main>

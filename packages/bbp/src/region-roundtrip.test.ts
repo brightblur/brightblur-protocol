@@ -8,7 +8,7 @@ describe('BBP entities', () => {
 	it('encodes and opens a protected region', async () => {
 		const recipient = await generateKeypair();
 		const pixels = Uint8Array.of(1, 2, 3, 4);
-		const container = await bbpEncode({
+		const container = await bbpEncodeLowLevel({
 			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
 			regions: [{
 				bbox: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 },
@@ -33,7 +33,7 @@ describe('BBP entities', () => {
 	it('opens an intersection only when every recipient key is available', async () => {
 		const recipients = await Promise.all([generateKeypair(), generateKeypair(), generateKeypair()]);
 		const pixels = Uint8Array.of(9, 8, 7, 6);
-		const container = await bbpEncode({
+		const container = await bbpEncodeLowLevel({
 			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
 			regions: [],
 			intersections: [{
@@ -106,7 +106,7 @@ describe('BBP entities', () => {
 
 	it('reports the total entity count even when only one entity opens', async () => {
 		const [recipient, other] = await Promise.all([generateKeypair(), generateKeypair()]);
-		const container = await bbpEncode({
+		const container = await bbpEncodeLowLevel({
 			base: Uint8Array.of(0xff, 0xd8, 0xff, 0xd9),
 			regions: [recipient, other].map(({ publicKey }, epoch) => ({
 				bbox: { x: epoch * 0.5, y: 0, width: 0.5, height: 1 },
@@ -141,7 +141,7 @@ describe('BBP entities', () => {
 	it('rejects an entity transplanted onto a different safe base', async () => {
 		const recipient = await generateKeypair();
 		const base = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x03, 0x01, 0xff, 0xd9);
-		const container = await bbpEncode({
+		const container = await bbpEncodeLowLevel({
 			base,
 			regions: [{
 				bbox: { x: 0, y: 0, width: 1, height: 1 },

@@ -62,7 +62,8 @@ describe('BBP resource limits', () => {
 			bbox: { x: 0, y: 0, width: 1, height: 1 },
 			epoch: 0,
 			pixels: Uint8Array.of(1),
-			recipientPublicKey: new Uint8Array(1216)
+			recipientPublicKey: new Uint8Array(1216),
+			uploaderPublicKey: new Uint8Array(1216)
 		}));
 		await expect(bbpEncode({ base: jpegBase, regions, intersections: [] })).rejects.toThrow('entity limit');
 	});
@@ -74,7 +75,8 @@ describe('BBP resource limits', () => {
 				bbox: { x: 0.9, y: 0, width: 0.2, height: 1 },
 				epoch: 0,
 				pixels: Uint8Array.of(1),
-				recipientPublicKey: new Uint8Array(1216)
+				recipientPublicKey: new Uint8Array(1216),
+				uploaderPublicKey: new Uint8Array(1216)
 			}],
 			intersections: []
 		})).rejects.toThrow('bounding box');

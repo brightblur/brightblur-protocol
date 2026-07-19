@@ -56,7 +56,8 @@ const container = await bbpEncode({
       bbox: { x: 0.2, y: 0.1, width: 0.2, height: 0.3 },
       epoch: 0,
       pixels: originalCropBytes,
-      recipientPublicKey
+      recipientPublicKey,
+      uploaderPublicKey
     }
   ],
   intersections: []
@@ -78,16 +79,25 @@ intersections: [{
 }]
 ```
 
-`bbpEncode` seals each region crop under a fresh content key, wraps that key to
-the supplied X-Wing public key, shuffles the resulting entities, CBOR-encodes
-the payload, and calls `embedBbpPayload`. The base must be a supported image
-carrier; the region crop bytes may use the image codec most convenient to the
-encoder.
+`bbpEncode` emits BBP v1. It seals each region crop under a fresh content key,
+wraps that key to both supplied X-Wing public keys, shuffles the resulting
+entities, CBOR-encodes the payload, and calls `embedBbpPayload`. The first wrap
+is for the assigned group and the second is the uploader recovery wrap required
+for a conforming published region. The base must be a supported image carrier;
+the region crop bytes may use the image codec most convenient to the encoder.
 
 The richer `bbpEncodeContainer` API also returns an aligned `entityAcls` list
 for a secretless assembler. That map is deliberately outside the file format:
 it lets a serving system decide which opaque entities to include without
 decrypting them.
+
+The public `bbpEncode` and `bbpEncodeContainer` functions always write BBP v1
+and enforce the uploader wrap. The package also exports
+`bbpEncodeLowLevel`, `bbpEncodeContainerLowLevel`, `encodeBodyLowLevel`, and
+`decodeBodyLowLevel` for interoperability fixtures, negative tests, and wire
+format tooling. Those functions make version or single-wrap choices explicit;
+they are not an alternative publishing path. They retain the same schema and
+resource validation as the public encoders and decoder.
 
 ## Decoding and composition
 
@@ -97,9 +107,10 @@ import { bbpDecode } from '@brightblur/bbp';
 const result = await bbpDecode(containerBytes, privateKeys);
 // result.baseImageBytes is the safe base.
 // result.regions and result.intersections are the entities those keys opened.
+// result.entityCount is the total encrypted entity count in the file.
 ```
 
-The decoder extracts the CBOR payload, trial-decrypts the anonymous wraps with
+The decoder extracts the CBOR payload, attempts the anonymous wraps with
 the supplied private keys, decrypts the matching entity bodies, and returns
 only successfully opened entities. A compositor paints each returned crop at
 its sealed bounding box over the base. Intersections require every wrapped

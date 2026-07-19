@@ -66,11 +66,12 @@ returns to the undeciphered safe base after a private seed has been used.
   public keys populate the recipient rows and their private 32-byte seeds are
   shown for local preview testing. They are not persisted.
 
-The encryptor intentionally uses the bare `bbpEncode` API: each region has one
+The encryptor intentionally uses the explicit `bbpEncodeLowLevel` API: each region has one
 recipient wrap and there is no server ACL map, group ID, epoch metadata, or
 uploader-account wrap. That keeps this standalone example independent of the authenticated
 BrightBlur publish flow; production publishing should use
-`bbpEncodeContainer` with the full group metadata.
+`bbpEncode` or `bbpEncodeContainer` with the uploader recovery key and, for the
+container API, full group metadata.
 
 Private keys are accepted as 64 hex characters or base64. Public keys are
 accepted as 2432 hex characters or base64. Key material is held only in memory.

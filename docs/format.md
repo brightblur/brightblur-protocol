@@ -132,10 +132,9 @@ MUST be concatenated in sequence order before parsing the JUMBF box.
 
 The PNG chunk CRC covers the chunk type and data according to the PNG
 specification. The HEIF decoder MAY also accept a direct top-level `jumb` box
-for interoperability. The reference WebP writer appends `JUMB` to simple WebP
-files; strict WebP grammar requires promotion to extended WebP (`VP8X`), which
-remains an open conformance item even though common decoders preserve the safe
-render.
+for interoperability. Before appending `JUMB`, the reference WebP writer
+promotes simple `VP8` and `VP8L` files to extended WebP by adding the required
+`VP8X` chunk and preserving the encoded safe image.
 
 Carrier detection MUST inspect bytes, not filenames or MIME headers. Encoders
 MUST preserve unrelated metadata. Strippers MUST remove only a BBP box that
@@ -400,6 +399,13 @@ substitute for that audit.
   carrier sizes, box lengths, CBOR nesting, entity counts, crop sizes, and trial
   decryptions before processing untrusted files.
 
+The reference implementation applies these default ceilings before expensive
+work or allocation: 32 MiB per container, 256 entities, 16 wraps per entity,
+32 candidate private keys, 4,096 unwrap attempts, 8 MiB of encoded pixels per
+entity, a 16,384-pixel raster dimension, and 64 Mi pixels per decoded raster.
+Applications MAY choose lower limits. They MUST NOT silently exceed limits they
+cannot process safely.
+
 ## 8. Access and key management (product layer)
 
 The file defines wraps, not accounts, groups, recovery, synchronisation, or key
@@ -507,8 +513,8 @@ A BBP v1 producer conforms when it:
   in this document;
 - emits two correctly ordered wraps per published region and at least two
   correctly ordered wraps per intersection;
-- uses fresh randomness for every DEK, key share, X-Wing encapsulation, content
-  nonce, and optional trial nonce;
+- uses fresh randomness for every DEK, key share, X-Wing encapsulation, and
+  content nonce;
 - shuffles entities without encoding identity in their order; and
 - produces a file whose BBP metadata can be stripped without changing the
   visible safe base.
@@ -516,7 +522,7 @@ A BBP v1 producer conforms when it:
 A BBP v1 viewer conforms when it:
 
 - safely renders ordinary files and the safe base of BBP files;
-- supports `xwing-draft08` and both wrap-envelope versions;
+- supports `xwing-draft08` and wrap-envelope version `0x01`;
 - authenticates wraps and bodies before exposing metadata or pixels;
 - paints regions before intersections in normalised top-left coordinates;
 - ignores inaccessible entities without treating them as corruption; and
@@ -539,8 +545,7 @@ Before a final v1 freeze, the project still needs:
 - independent review of recipient anonymity, robustness, and the complete
   envelope construction;
 - frozen carrier and end-to-end conformance fixtures;
-- strict simple-WebP to extended-WebP promotion;
-- a documented group-photo size and trial-decryption budget; and
+- frozen limits informed by large group-photo interoperability testing; and
 - a decision on serverless invite-link key handover, which remains a product
   protocol and MUST NOT alter the BBP recipient-hiding invariant.
 

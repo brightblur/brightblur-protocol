@@ -14,8 +14,8 @@
  *     group's epoch key, one to the uploader's own account key, format.md §8). Either
  *     wrap alone recovers the DEK, so the uploader keeps access to the regions in their
  *     own photo without ever holding the group key. `wraps` is `[group, uploader]`, a
- *     constant count that leaks no audience size. (The bare `bbpEncode` overload still
- *     accepts a region with no uploader key and then emits a single wrap.)
+ *     constant count that leaks no audience size. The low-level encoder can deliberately
+ *     omit the uploader wrap when building interoperability and negative fixtures.
  *   - an `intersection` entity uses the N-party split-key construction:
  *     `K = share[0] ⊕ ... ⊕ share[n]`, with one independently wrapped share per
  *     recipient group.
@@ -30,7 +30,7 @@ import {
 	BBP_VERSION,
 	type BbpEncodeInput,
 	type BbpLowLevelEncodeInput,
-	type BbpRegionInput,
+	type BbpLowLevelRegionInput,
 	type BbpIntersectionInput,
 	type BbpContainerEncodeInput,
 	type BbpLowLevelContainerEncodeInput,
@@ -80,11 +80,11 @@ function encodeIntersectionBody(
 	return cborEncode({ bbox: bboxToCbor(bbox), epochs, pixels, baseHash });
 }
 
-async function sealRegion(region: BbpRegionInput, baseHash: Uint8Array): Promise<CborEntity> {
+async function sealRegion(region: BbpLowLevelRegionInput, baseHash: Uint8Array): Promise<CborEntity> {
 	const plaintext = encodeBodyLowLevel(region.bbox, region.epoch, region.pixels, baseHash, region.landmarks);
 	// Seal the DEK to the tagged group's epoch key AND — when supplied — the
 	// uploader's own account key (the second wrap, §8). The wrap order is fixed:
-	// wraps[0] = group, wraps[1] = uploader. A viewer trial-decrypts each wrap; the
+	// wraps[0] = group, wraps[1] = uploader. A viewer attempts each anonymous wrap; the
 	// AEAD tag decides which one is theirs, so either key alone opens the region.
 	const recipients = region.uploaderPublicKey
 		? [region.recipientPublicKey, region.uploaderPublicKey]
@@ -158,7 +158,7 @@ function validatePublicKey(key: Uint8Array): void {
 	}
 }
 
-function validateEncodeInput(input: BbpEncodeInput): void {
+function validateEncodeInput(input: BbpLowLevelEncodeInput): void {
 	if (input.base.length > BBP_LIMITS.containerBytes) throw new RangeError('BBP base exceeds the byte limit');
 	if (input.regions.length + input.intersections.length > BBP_LIMITS.entities) {
 		throw new RangeError('BBP authoring exceeds the entity limit');
@@ -193,7 +193,7 @@ function validateLowLevelVersion(version: number): void {
 	}
 }
 
-async function encode(input: BbpEncodeInput, version: number): Promise<Uint8Array> {
+async function encode(input: BbpLowLevelEncodeInput, version: number): Promise<Uint8Array> {
 	validateEncodeInput(input);
 	const base = normaliseBbpBase(input.base);
 	const baseHash = await sha256Bytes(base);
@@ -220,13 +220,17 @@ async function encode(input: BbpEncodeInput, version: number): Promise<Uint8Arra
 
 /** Encode a conforming BBP v1 container. */
 export async function bbpEncode(input: BbpEncodeInput): Promise<Uint8Array> {
+	if (input.regions.some((region) => !region.uploaderPublicKey)) {
+		throw new RangeError('Conforming BBP regions require an uploader public key');
+	}
 	return encode(input, BBP_VERSION);
 }
 
 /** Encode an explicit wire version for interoperability and negative fixtures. */
 export async function bbpEncodeLowLevel(input: BbpLowLevelEncodeInput): Promise<Uint8Array> {
-	validateLowLevelVersion(input.version);
-	return encode(input, input.version);
+	const version = input.version ?? BBP_VERSION;
+	validateLowLevelVersion(version);
+	return encode(input, version);
 }
 
 /**

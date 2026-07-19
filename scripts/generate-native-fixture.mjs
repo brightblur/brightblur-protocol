@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
-import { bbpEncode } from '../packages/bbp/dist/index.mjs';
+import { bbpEncodeLowLevel } from '../packages/bbp/dist/index.mjs';
 import { deriveMasterSeed, generateDeterministicKeypair } from '../packages/crypto/dist/index.mjs';
 
 const phrases = [
@@ -22,7 +22,7 @@ for (const phrase of phrases) {
 	keypairs.push(keypair);
 }
 
-const fixture = await bbpEncode({
+const fixture = await bbpEncodeLowLevel({
 	base,
 	regions: keypairs.slice(0, 2).map((keypair, index) => ({
 		bbox: index === 0
