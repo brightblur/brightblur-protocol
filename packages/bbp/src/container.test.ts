@@ -36,6 +36,13 @@ function webpFixture(): Uint8Array {
 	return concat(ascii('RIFF'), u32le(4 + chunk.length), ascii('WEBP'), chunk);
 }
 
+function transparentLosslessWebpFixture(): Uint8Array {
+	// VP8L signature, a 1 x 1 canvas, alpha-is-used bit, and version 0.
+	const frameHeader = Uint8Array.of(0x2f, 0, 0, 0, 0x10);
+	const chunk = concat(ascii('VP8L'), u32le(frameHeader.length), frameHeader, Uint8Array.of(0));
+	return concat(ascii('RIFF'), u32le(4 + chunk.length), ascii('WEBP'), chunk);
+}
+
 function jpegFixture(): Uint8Array {
 	return Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
 }
@@ -97,5 +104,12 @@ describe('BBP carrier bindings', () => {
 		const stripped = stripBbpPayload(extended);
 		expect(String.fromCharCode(...stripped.slice(12, 16))).toBe('VP8X');
 		expect(extractBbpPayload(stripped)).toBeNull();
+	});
+
+	it('preserves lossless transparency when promoting simple WebP', () => {
+		const extended = embedBbpPayload(transparentLosslessWebpFixture(), payload);
+
+		expect(String.fromCharCode(...extended.slice(12, 16))).toBe('VP8X');
+		expect(extended[20] & 0x10).toBe(0x10);
 	});
 });
