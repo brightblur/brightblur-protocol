@@ -31,7 +31,8 @@ function concat(...parts: Uint8Array[]): Uint8Array {
 }
 
 function webpFixture(): Uint8Array {
-	const chunk = concat(ascii('VP8 '), u32le(1), Uint8Array.of(0), Uint8Array.of(0));
+	const frameHeader = Uint8Array.of(0, 0, 0, 0x9d, 0x01, 0x2a, 1, 0, 1, 0);
+	const chunk = concat(ascii('VP8 '), u32le(frameHeader.length), frameHeader);
 	return concat(ascii('RIFF'), u32le(4 + chunk.length), ascii('WEBP'), chunk);
 }
 
@@ -81,5 +82,12 @@ describe('BBP carrier bindings', () => {
 		const extended = embedBbpPayload(jpegFixture(), largePayload);
 		expect(extractBbpPayload(extended)).toEqual(largePayload);
 		expect(stripBbpPayload(extended)).toEqual(jpegFixture());
+	});
+
+	it('promotes simple WebP to extended WebP when adding BBP metadata', () => {
+		const extended = embedBbpPayload(webpFixture(), payload);
+
+		expect(String.fromCharCode(...extended.slice(12, 16))).toBe('VP8X');
+		expect(stripBbpPayload(extended)).toEqual(webpFixture());
 	});
 });
