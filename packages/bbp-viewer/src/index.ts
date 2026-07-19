@@ -605,7 +605,7 @@ export class BbpViewerElement extends HTMLElement {
 					detail: {
 						version: decoded.version,
 						openedEntities,
-						entityCount: decoded.regions.length + decoded.intersections.length,
+						entityCount: decoded.entityCount,
 						entities: entities.map((entity) =>
 							entity.kind === 'region'
 								? { kind: entity.kind, bbox: entity.bbox, epoch: entity.epoch }

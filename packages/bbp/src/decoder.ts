@@ -88,7 +88,7 @@ function decodeBoundingBox(v: CborValue): BoundingBox {
 }
 
 /** Decode the encrypted entity body; geometry never exists outside this plaintext. */
-export function decodeBody(bytes: Uint8Array): {
+export function decodeBodyLowLevel(bytes: Uint8Array): {
 	bbox: BoundingBox;
 	epoch: number;
 	pixels: Uint8Array;
@@ -231,7 +231,7 @@ async function decodeContainer(
 			const plaintext = await openRegion(body, wraps, candidatePrivateKeys, budget);
 			if (plaintext) {
 				try {
-					const decoded = decodeBody(plaintext);
+					const decoded = decodeBodyLowLevel(plaintext);
 					assertBaseHash(decoded.baseHash, baseHash);
 					const { baseHash: _baseHash, ...region } = decoded;
 					regions.push({ kind, ...region });
@@ -257,6 +257,7 @@ async function decodeContainer(
 	return {
 		format: 'bbp',
 		version,
+		entityCount: rawEntities.length,
 		baseImageBytes,
 		regions,
 		intersections

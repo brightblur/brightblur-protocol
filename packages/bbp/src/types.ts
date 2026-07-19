@@ -93,8 +93,12 @@ export interface BbpEncodeInput {
 	base: Uint8Array;
 	regions: BbpRegionInput[];
 	intersections: BbpIntersectionInput[];
-	/** Payload format version. Defaults to {@link BBP_VERSION}. */
-	version?: number;
+}
+
+/** Explicitly low-level encoder input for interoperability and negative fixtures. */
+export interface BbpLowLevelEncodeInput extends BbpEncodeInput {
+	/** Payload version written verbatim. Normal authoring MUST use {@link bbpEncode}. */
+	version: number;
 }
 
 /**
@@ -135,7 +139,11 @@ export interface BbpContainerEncodeInput {
 	base: Uint8Array;
 	regions: BbpContainerRegionInput[];
 	intersections: BbpContainerIntersectionInput[];
-	version?: number;
+}
+
+/** Low-level ACL-producing encoder input with an explicit wire version. */
+export interface BbpLowLevelContainerEncodeInput extends BbpContainerEncodeInput {
+	version: number;
 }
 
 /** Result of {@link bbpEncodeContainer}: the container bytes plus the ACL map. */
@@ -167,6 +175,8 @@ export type DecodedEntity = DecodedRegion | DecodedIntersection;
 export interface BbpDecodeResult {
 	format: 'bbp';
 	version: number;
+	/** Total encrypted entities present, including entities the supplied keys could not open. */
+	entityCount: number;
 	/** The plaintext base image bytes (the JUMBF box stripped back out). */
 	baseImageBytes: Uint8Array;
 	/** Regions the viewer's keys could open. Un-openable regions are omitted. */
