@@ -41,6 +41,9 @@ import {
 import { BBP_LIMITS } from './limits';
 
 const XWING_PUBLIC_KEY_BYTES = 1216;
+const CONTENT_ENCRYPTION_OVERHEAD_BYTES = 24 + 16;
+const ENTITY_ENCODING_OVERHEAD_BYTES = 512;
+const PAYLOAD_ENCODING_OVERHEAD_BYTES = 64;
 
 interface CborEntity {
 	kind: string;
@@ -187,6 +190,22 @@ function validateEncodeInput(input: BbpLowLevelEncodeInput): void {
 	}
 }
 
+function validateAggregateEncodeInput(input: BbpLowLevelEncodeInput, baseBytes: number): void {
+	let metadataBytes = PAYLOAD_ENCODING_OVERHEAD_BYTES;
+	for (const region of input.regions) {
+		const wrapCount = region.uploaderPublicKey ? 2 : 1;
+		metadataBytes += region.pixels.length + (region.landmarks?.length ?? 0) +
+			CONTENT_ENCRYPTION_OVERHEAD_BYTES + wrapCount * BBP_LIMITS.wrapBytes + ENTITY_ENCODING_OVERHEAD_BYTES;
+	}
+	for (const intersection of input.intersections) {
+		metadataBytes += intersection.pixels.length + CONTENT_ENCRYPTION_OVERHEAD_BYTES +
+			intersection.recipients.length * BBP_LIMITS.wrapBytes + ENTITY_ENCODING_OVERHEAD_BYTES;
+	}
+	if (metadataBytes > BBP_LIMITS.metadataBytes || baseBytes + metadataBytes > BBP_LIMITS.containerBytes) {
+		throw new RangeError('BBP authoring exceeds the aggregate byte limit');
+	}
+}
+
 function validateLowLevelVersion(version: number): void {
 	if (!Number.isSafeInteger(version) || version < 0) {
 		throw new RangeError('Low-level BBP version must be a non-negative safe integer');
@@ -196,12 +215,14 @@ function validateLowLevelVersion(version: number): void {
 async function encode(input: BbpLowLevelEncodeInput, version: number): Promise<Uint8Array> {
 	validateEncodeInput(input);
 	const base = normaliseBbpBase(input.base);
+	validateAggregateEncodeInput(input, base.length);
 	const baseHash = await sha256Bytes(base);
 	try {
-		const entities: CborEntity[] = [
-			...(await Promise.all(input.regions.map((region) => sealRegion(region, baseHash)))),
-			...(await Promise.all(input.intersections.map((intersection) => sealIntersection(intersection, baseHash))))
-		];
+		const entities: CborEntity[] = [];
+		for (const region of input.regions) entities.push(await sealRegion(region, baseHash));
+		for (const intersection of input.intersections) {
+			entities.push(await sealIntersection(intersection, baseHash));
+		}
 
 		shuffleInPlace(entities);
 

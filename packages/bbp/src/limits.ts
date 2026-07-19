@@ -1,6 +1,7 @@
 /** Defensive limits shared by conforming browser implementations. */
 export const BBP_LIMITS = Object.freeze({
 	containerBytes: 32 * 1024 * 1024,
+	metadataBytes: 20 * 1024 * 1024,
 	entities: 256,
 	wrapsPerEntity: 16,
 	wrapBytes: 1_193,
