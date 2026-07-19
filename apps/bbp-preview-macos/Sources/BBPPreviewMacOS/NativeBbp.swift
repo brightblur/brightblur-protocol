@@ -191,7 +191,8 @@ enum NativeBbpReader {
 		}
 		var decoder = NativeCborDecoder(cbor)
 		guard case .map(let payload) = try decoder.decode(),
-			  let version = number(payload["v"]),
+			  let version = protocolInteger(payload["v"]),
+			  version == 1,
 			  case .array(let rawEntities) = payload["entities"] else {
 			throw NativeBbpError.malformed("BBP payload does not contain a valid entity list.")
 		}
@@ -208,7 +209,7 @@ enum NativeBbpReader {
 			guard wraps.count == rawWraps.count else { return nil }
 			return NativeBbpEntity(kind: kind, body: body, wraps: wraps)
 		}
-		return NativeBbpInspection(carrier: carrier, version: Int(version), entities: entities)
+		return NativeBbpInspection(carrier: carrier, version: version, entities: entities)
 	}
 
 	static func decodeBody(_ data: Data, kind: String, wrapCount: Int) throws -> NativeBbpBody {
@@ -224,17 +225,17 @@ enum NativeBbpReader {
 		}
 		switch kind {
 		case "region":
-			guard let epoch = number(body["epoch"]) else {
+			guard let epoch = protocolInteger(body["epoch"]) else {
 				throw NativeBbpError.malformed("Encrypted BBP region metadata is malformed.")
 			}
-			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: Int(epoch), epochs: [], pixels: pixels)
+			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: epoch, epochs: [], pixels: pixels)
 		case "intersection":
 			guard let epochs = numbers(body["epochs"]),
 				  epochs.count >= 2,
 				  epochs.count == wrapCount else {
 				throw NativeBbpError.malformed("Encrypted BBP intersection metadata is malformed.")
 			}
-			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: nil, epochs: epochs.map(Int.init), pixels: pixels)
+			return NativeBbpBody(x: x, y: y, width: width, height: height, epoch: nil, epochs: epochs, pixels: pixels)
 		default:
 			throw NativeBbpError.malformed("Encrypted BBP entity kind is unsupported.")
 		}
@@ -245,9 +246,15 @@ enum NativeBbpReader {
 		return number.isFinite ? number : nil
 	}
 
-	private static func numbers(_ value: NativeCborValue?) -> [Double]? {
+	private static func protocolInteger(_ value: NativeCborValue?) -> Int? {
+		guard let value = number(value), value >= 0, value.rounded(.towardZero) == value,
+			  value <= Double(Int.max) else { return nil }
+		return Int(value)
+	}
+
+	private static func numbers(_ value: NativeCborValue?) -> [Int]? {
 		guard case .array(let values) = value else { return nil }
-		let decoded = values.compactMap { number($0) }
+		let decoded = values.compactMap { protocolInteger($0) }
 		return decoded.count == values.count ? decoded : nil
 	}
 
