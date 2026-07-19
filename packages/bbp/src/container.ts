@@ -22,12 +22,9 @@
  * it, so an unrelated `JUMB` box (or a base with none) reads as legacy. The UUID
  * is fixed for BBP v1.
  *
- * NOTE on strict conformance: for a *simple* (VP8/VP8L) WebP, the strict grammar
- * expects exactly one image chunk; ancillary chunks formally belong under a VP8X
- * (extended) header. libwebp (hence every browser) is lenient and renders a
- * simple file with a trailing ancillary chunk, so Invariant 1 holds in practice.
- * Promoting simple → VP8X for strict-validator conformance is a small, isolated
- * follow-up and is intentionally out of scope for this first slice.
+ * Simple VP8/VP8L files are promoted to extended WebP before `JUMB` is added.
+ * The generated VP8X header preserves the canvas dimensions and the VP8L
+ * transparency feature bit, while an existing VP8X header is retained verbatim.
  */
 
 import { BbpContainerDecodeError } from './errors';
@@ -161,18 +158,20 @@ function buildWebp(chunks: WebpChunk[]): Uint8Array {
 	return out;
 }
 
-function simpleWebpCanvas(chunk: WebpChunk): { width: number; height: number } | null {
+function simpleWebpCanvas(chunk: WebpChunk): { width: number; height: number; hasAlpha: boolean } | null {
 	const bytes = chunk.payload;
 	if (chunk.fourCC === 'VP8 ' && bytes.length >= 10 && bytes[3] === 0x9d && bytes[4] === 0x01 && bytes[5] === 0x2a) {
 		return {
 			width: (bytes[6] | (bytes[7] << 8)) & 0x3fff,
-			height: (bytes[8] | (bytes[9] << 8)) & 0x3fff
+			height: (bytes[8] | (bytes[9] << 8)) & 0x3fff,
+			hasAlpha: false
 		};
 	}
 	if (chunk.fourCC === 'VP8L' && bytes.length >= 5 && bytes[0] === 0x2f) {
 		return {
 			width: 1 + bytes[1] + ((bytes[2] & 0x3f) << 8),
-			height: 1 + (bytes[2] >> 6) + (bytes[3] << 2) + ((bytes[4] & 0x0f) << 10)
+			height: 1 + (bytes[2] >> 6) + (bytes[3] << 2) + ((bytes[4] & 0x0f) << 10),
+			hasAlpha: (bytes[4] & 0x10) !== 0
 		};
 	}
 	return null;
@@ -186,6 +185,7 @@ function promoteWebp(chunks: WebpChunk[]): WebpChunk[] {
 		throw new Error('BBP: simple WebP has an invalid image header');
 	}
 	const payload = new Uint8Array(10);
+	if (canvas.hasAlpha) payload[0] = 0x10;
 	putU24le(payload, 4, canvas.width - 1);
 	putU24le(payload, 7, canvas.height - 1);
 	return [{ fourCC: 'VP8X', payload }, ...chunks];
