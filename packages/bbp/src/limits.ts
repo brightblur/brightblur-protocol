@@ -3,6 +3,7 @@ export const BBP_LIMITS = Object.freeze({
 	containerBytes: 32 * 1024 * 1024,
 	entities: 256,
 	wrapsPerEntity: 16,
+	wrapBytes: 1_193,
 	candidatePrivateKeys: 32,
 	unwrapAttempts: 4096,
 	entityPixelBytes: 8 * 1024 * 1024,

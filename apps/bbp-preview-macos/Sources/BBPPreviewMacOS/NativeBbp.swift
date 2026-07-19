@@ -203,6 +203,7 @@ enum NativeBbpReader {
 	static let maximumContainerBytes = 32 * 1024 * 1024
 	static let maximumEntities = 256
 	static let maximumWrapsPerEntity = 16
+	static let wrapBytes = 1_193
 	static let maximumCandidateKeys = 32
 	static let maximumUnwrapAttempts = 4096
 	static let maximumEntityPixelBytes = 8 * 1024 * 1024
@@ -249,6 +250,12 @@ enum NativeBbpReader {
 			for rawWrap in rawWraps {
 				guard case .bytes(let wrap) = rawWrap else {
 					throw NativeBbpError.malformed("BBP payload contains a malformed recipient wrap.")
+				}
+				guard wrap.count == wrapBytes else {
+					throw NativeBbpError.malformed("BBP recipient wrap must be exactly 1193 bytes.")
+				}
+				guard wrap.first == 0x01 else {
+					throw NativeBbpError.malformed("BBP recipient wrap uses an unsupported envelope version.")
 				}
 				wraps.append(wrap)
 			}

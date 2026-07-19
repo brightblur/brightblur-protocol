@@ -6,6 +6,12 @@ import { bbpEncode } from './encoder';
 
 const jpegBase = Uint8Array.of(0xff, 0xd8, 0xff, 0xd9);
 
+function validWrap(): Uint8Array {
+	const wrap = new Uint8Array(1_193);
+	wrap[0] = 0x01;
+	return wrap;
+}
+
 function containerWith(entities: unknown[]): Uint8Array {
 	return embedBbpPayload(jpegBase, cborEncode({ v: 1, entities } as never));
 }
@@ -60,7 +66,7 @@ describe('BBP resource limits', () => {
 		const entity = {
 			kind: 'region',
 			body: new Uint8Array(),
-			wraps: Array.from({ length: 16 }, () => new Uint8Array())
+			wraps: Array.from({ length: 16 }, validWrap)
 		};
 		const keys = Array.from({ length: 32 }, () => new Uint8Array(32));
 		await expect(bbpDecode(containerWith(Array(9).fill(entity)), keys)).rejects.toThrow(

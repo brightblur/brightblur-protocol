@@ -221,10 +221,21 @@ async function decodeContainer(
 	for (const raw of rawEntities) {
 		const entity = asMap(raw);
 		const kind = asString(entity.kind) as EntityKind;
+		if (kind !== 'region' && kind !== 'intersection') {
+			throw new BbpStructureError(`unsupported entity kind ${kind}`);
+		}
 		const body = asBytes(entity.body);
 		const wraps = asArray(entity.wraps).map(asBytes);
 		if (wraps.length > BBP_LIMITS.wrapsPerEntity) {
 			throw new BbpStructureError('entity exceeds the wrap limit');
+		}
+		for (const wrap of wraps) {
+			if (wrap.length !== BBP_LIMITS.wrapBytes) {
+				throw new BbpStructureError(`recipient wrap must be exactly ${BBP_LIMITS.wrapBytes} bytes`);
+			}
+			if (wrap[0] !== 0x01) {
+				throw new BbpStructureError('recipient wrap uses an unsupported envelope version');
+			}
 		}
 		if (kind === 'region') {
 			if (wraps.length < 1) throw new BbpStructureError('region must contain at least one wrap');
@@ -252,7 +263,7 @@ async function decodeContainer(
 					plaintext.fill(0);
 				}
 			}
-		} else throw new BbpStructureError(`unsupported entity kind ${kind}`);
+		}
 	}
 	return {
 		format: 'bbp',
