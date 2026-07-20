@@ -74,9 +74,13 @@ describe('BBP resource limits', () => {
 		);
 	});
 
-	it('rejects unknown outer entity kinds', async () => {
-		const entity = { kind: 'future-kind', body: new Uint8Array(), wraps: [new Uint8Array()] };
-		await expect(bbpDecode(containerWith([entity]), [])).rejects.toThrow('unsupported entity kind');
+	it('skips unknown outer entity kinds for forward compatibility', async () => {
+		const entity = { kind: 'future-kind', body: new Uint8Array(), wraps: [] };
+		const decoded = await bbpDecode(containerWith([entity]), []);
+
+		expect(decoded.entityCount).toBe(1);
+		expect(decoded.regions).toEqual([]);
+		expect(decoded.intersections).toEqual([]);
 	});
 
 	it('rejects more than 256 entities before authoring crypto work', async () => {
