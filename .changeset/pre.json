@@ -1,0 +1,13 @@
+{
+  "mode": "pre",
+  "tag": "alpha",
+  "initialVersions": {
+    "@brightblur/bbp-preview": "0.0.1",
+    "@brightblur/bbp-preview-macos-web": "0.0.1",
+    "@brightblur/bbp": "0.1.0-alpha.1",
+    "@brightblur/bbp-compositor": "0.1.0-alpha.1",
+    "@brightblur/bbp-viewer": "0.1.0-alpha.1",
+    "@brightblur/crypto": "0.1.0-alpha.1"
+  },
+  "changesets": []
+}

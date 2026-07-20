@@ -22,10 +22,13 @@
 		"build:macos": "pnpm build:macos-web && swift build --package-path apps/bbp-preview-macos",
 		"build:macos-app": "sh apps/bbp-preview-macos/build-app.sh",
 		"test:macos": "swift test --package-path apps/bbp-preview-macos --filter NativePreviewTests",
+		"changeset": "changeset",
+		"version-packages": "changeset version",
 		"verify": "pnpm check && pnpm test && pnpm build && pnpm test:release"
 	},
 	"packageManager": "pnpm@10.33.0",
 	"devDependencies": {
+		"@changesets/cli": "^2.31.1",
 		"wrangler": "4.112.0"
 	}
 }
