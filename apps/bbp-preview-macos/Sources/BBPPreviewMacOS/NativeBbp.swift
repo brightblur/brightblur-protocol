@@ -423,6 +423,7 @@ enum NativeBbpReader {
 			let dataEnd = dataStart + length
 			guard length >= 0, dataEnd <= bytes.count - 4 else { return nil }
 			let typeStart = offset + 4
+			guard readUInt32BE(bytes, dataEnd) == crc32(Array(bytes[typeStart..<dataEnd])) else { return nil }
 			if ascii(bytes, at: typeStart, equals: "bBPj") {
 				let payload = Array(bytes[dataStart..<dataEnd])
 				if readCbor(from: payload) != nil {
@@ -575,5 +576,16 @@ enum NativeBbpReader {
 		(0..<8).reduce(UInt64(0)) { result, index in
 			(result << 8) | UInt64(bytes[offset + index])
 		}
+	}
+
+	private static func crc32(_ bytes: [UInt8]) -> UInt32 {
+		var crc = UInt32.max
+		for byte in bytes {
+			crc ^= UInt32(byte)
+			for _ in 0..<8 {
+				crc = crc & 1 == 1 ? (crc >> 1) ^ 0xedb8_8320 : crc >> 1
+			}
+		}
+		return crc ^ UInt32.max
 	}
 }

@@ -299,6 +299,7 @@ function parsePng(bytes: Uint8Array): PngChunk[] | null {
 		const dataEnd = dataStart + length;
 		const end = dataEnd + 4;
 		if (length > MAX_CONTAINER_BYTES || dataEnd > bytes.length - 4 || end > bytes.length) return null;
+		if (u32be(bytes, dataEnd) !== crc32(bytes.slice(offset + 4, dataEnd))) return null;
 		const chunk = { type: fourCC(bytes, offset + 4), start: offset, dataStart, dataEnd, end };
 		chunks.push(chunk);
 		offset = end;
