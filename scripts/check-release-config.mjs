@@ -94,7 +94,7 @@ assert.match(rootPackage.devDependencies?.wrangler ?? '', /^4\./, 'Wrangler v4 m
 assert.ok(rootPackage.scripts['test:release'], 'root package must expose the release smoke test');
 assert.match(
 	rootPackage.devDependencies?.['@changesets/cli'] ?? '',
-	/^2\./,
+	/^\^?2\./,
 	'Changesets CLI v2 must be pinned in the workspace'
 );
 assert.equal(rootPackage.scripts.changeset, 'changeset', 'root package must expose the Changesets CLI');
@@ -111,6 +111,11 @@ assert.equal(
 	changesetsConfig.updateInternalDependencies,
 	'patch',
 	'Changesets must update internal package dependencies for patch releases'
+);
+assert.deepEqual(
+	changesetsConfig.privatePackages,
+	{ version: false, tag: false },
+	'Changesets must leave private applications outside package releases'
 );
 
 const prereleaseConfig = readJson('.changeset/pre.json');
