@@ -222,7 +222,7 @@ async function decodeContainer(
 		const entity = asMap(raw);
 		const kind = asString(entity.kind) as EntityKind;
 		if (kind !== 'region' && kind !== 'intersection') {
-			throw new BbpStructureError(`unsupported entity kind ${kind}`);
+			continue;
 		}
 		const body = asBytes(entity.body);
 		const wraps = asArray(entity.wraps).map(asBytes);

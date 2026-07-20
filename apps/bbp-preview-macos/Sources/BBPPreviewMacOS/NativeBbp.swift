@@ -260,6 +260,7 @@ enum NativeBbpReader {
 				  case .array(let rawWraps) = entity["wraps"] else {
 				throw NativeBbpError.malformed("BBP payload contains a malformed outer entity.")
 			}
+			guard kind == "region" || kind == "intersection" else { continue }
 			var wraps: [Data] = []
 			for rawWrap in rawWraps {
 				guard case .bytes(let wrap) = rawWrap else {
@@ -276,7 +277,7 @@ enum NativeBbpReader {
 			guard wraps.count <= maximumWrapsPerEntity else {
 				throw NativeBbpError.malformed("BBP entity exceeds the recipient-wrap limit.")
 			}
-			guard (kind == "region" && !wraps.isEmpty) || (kind == "intersection" && wraps.count >= 2) else {
+			guard (kind == "region" && !wraps.isEmpty) || wraps.count >= 2 else {
 				throw NativeBbpError.malformed("BBP entity has an invalid kind or wrap count.")
 			}
 			entities.append(NativeBbpEntity(kind: kind, body: body, wraps: wraps))
