@@ -97,6 +97,17 @@ describe('BBP carrier bindings', () => {
 		expect(stripBbpPayload(extended)).toEqual(jpegFixture());
 	});
 
+	it('rejects JPEG bindings with duplicate fragment sequence numbers', () => {
+		const largePayload = new Uint8Array(70_000);
+		largePayload.fill(0x42);
+		const extended = embedBbpPayload(jpegFixture(), largePayload);
+		const firstLength = (extended[4] << 8) | extended[5];
+		const firstSegment = extended.slice(2, 4 + firstLength);
+		const duplicated = concat(extended.slice(0, 2), firstSegment, extended.slice(2));
+
+		expect(extractBbpPayload(duplicated)).toBeNull();
+	});
+
 	it('promotes simple WebP to extended WebP when adding BBP metadata', () => {
 		const extended = embedBbpPayload(webpFixture(), payload);
 

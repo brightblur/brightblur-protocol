@@ -75,6 +75,19 @@ final class NativePreviewTests: XCTestCase {
 		] + content
 	}
 
+	private func jpegFragment(sequence: UInt16, count: UInt16, payload: [UInt8]) -> [UInt8] {
+		let framed = Array("BBPJ".utf8) + [
+			0x01,
+			UInt8(truncatingIfNeeded: sequence >> 8), UInt8(truncatingIfNeeded: sequence),
+			UInt8(truncatingIfNeeded: count >> 8), UInt8(truncatingIfNeeded: count)
+		] + payload
+		let length = UInt16(framed.count + 2)
+		return [
+			0xff, 0xeb,
+			UInt8(truncatingIfNeeded: length >> 8), UInt8(truncatingIfNeeded: length)
+		] + framed
+	}
+
 	private func solidImage(width: Int, height: Int, red: UInt8, green: UInt8, blue: UInt8) throws -> NSImage {
 		let representation = try XCTUnwrap(NSBitmapImageRep(
 			bitmapDataPlanes: nil,
@@ -218,6 +231,19 @@ final class NativePreviewTests: XCTestCase {
 		let inspection = try NativeBbpReader.inspect(jpeg(withCbor: payload))
 
 		XCTAssertEqual(inspection.entities.count, 0)
+	}
+
+	func testNativeReaderRejectsDuplicateJpegFragmentSequences() throws {
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x80]
+		let binding = superbox(withCbor: payload)
+		let midpoint = binding.count / 2
+		let first = jpegFragment(sequence: 0, count: 2, payload: Array(binding[..<midpoint]))
+		let second = jpegFragment(sequence: 1, count: 2, payload: Array(binding[midpoint...]))
+		let container = Data([0xff, 0xd8] + first + first + second + [0xff, 0xd9])
+
+		let inspection = try NativeBbpReader.inspect(container)
+
+		XCTAssertFalse(inspection.isBbp)
 	}
 
 	func testNativeReaderRejectsOutOfBoundsEntityGeometry() {
