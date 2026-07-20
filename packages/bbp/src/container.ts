@@ -412,9 +412,14 @@ function readJpegBbpPayload(bytes: Uint8Array, layout: JpegLayout): JpegBbpPaylo
 		const payload = bytes.slice(segment.payloadStart, segment.payloadEnd);
 		if (cborFromSuperbox(payload)) return { superbox: payload, segments: [segment] };
 		const fragment = jpegFragment(bytes, segment);
-		if (!fragment || fragment.count === 0 || fragment.sequence >= fragment.count) continue;
+		const hasBbpMagic = payload.length >= JPEG_BBP_MAGIC.length && bytesEqual(payload.slice(0, 4), JPEG_BBP_MAGIC);
+		if (!fragment) {
+			if (hasBbpMagic) return null;
+			continue;
+		}
+		if (fragment.count === 0 || fragment.sequence >= fragment.count) return null;
 		if (expectedCount === null) expectedCount = fragment.count;
-		if (fragment.count !== expectedCount) continue;
+		if (fragment.count !== expectedCount || fragments[fragment.sequence]) return null;
 		fragments[fragment.sequence] = fragment;
 		fragmentSegments.push(segment);
 	}

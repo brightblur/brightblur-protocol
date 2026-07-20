@@ -460,16 +460,15 @@ enum NativeBbpReader {
 				if readCbor(from: payload) != nil {
 					return NativeBbpBinding(superbox: payload, ranges: [start..<payloadEnd])
 				}
-				if payload.count >= 9, Array(payload.prefix(4)) == jpegMagic, payload[4] == 1 {
+				if Array(payload.prefix(4)) == jpegMagic {
+					guard payload.count >= 9, payload[4] == 1 else { return nil }
 					let sequence = Int(readUInt16BE(payload, 5))
 					let count = Int(readUInt16BE(payload, 7))
-					if count > 0 && sequence < count {
-						if fragmentCount == nil { fragmentCount = count }
-						if fragmentCount == count {
-							fragments[sequence] = Array(payload[9...])
-							fragmentRanges[sequence] = start..<payloadEnd
-						}
-					}
+					guard count > 0, sequence < count else { return nil }
+					if fragmentCount == nil { fragmentCount = count }
+					guard fragmentCount == count, fragments[sequence] == nil else { return nil }
+					fragments[sequence] = Array(payload[9...])
+					fragmentRanges[sequence] = start..<payloadEnd
 				}
 			}
 			offset = payloadEnd
