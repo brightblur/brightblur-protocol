@@ -337,13 +337,17 @@ final class NativePreviewTests: XCTestCase {
 	}
 
 	func testNativeReaderRejectsExcessiveWrapCounts() {
+		let canonicalWrap: [UInt8] = [0x59, 0x04, 0xa9, 0x01] + Array(repeating: 0, count: 1_192)
+		let repeatedWraps = Array(repeating: canonicalWrap, count: 17).reduce(into: [UInt8]()) {
+			$0.append(contentsOf: $1)
+		}
 		let entity = [
 			0xa3,
 			0x64, 0x6b, 0x69, 0x6e, 0x64,
 			0x66, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e,
 			0x64, 0x62, 0x6f, 0x64, 0x79, 0x40,
 			0x65, 0x77, 0x72, 0x61, 0x70, 0x73, 0x91
-		] + Array(repeating: UInt8(0x40), count: 17)
+		] + repeatedWraps
 		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x81] + entity
 
 		XCTAssertThrowsError(try NativeBbpReader.inspect(jpeg(withCbor: payload))) { error in
