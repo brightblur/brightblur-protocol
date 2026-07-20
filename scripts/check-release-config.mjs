@@ -92,6 +92,30 @@ assert.equal(
 );
 assert.match(rootPackage.devDependencies?.wrangler ?? '', /^4\./, 'Wrangler v4 must be pinned in the workspace');
 assert.ok(rootPackage.scripts['test:release'], 'root package must expose the release smoke test');
+assert.match(
+	rootPackage.devDependencies?.['@changesets/cli'] ?? '',
+	/^2\./,
+	'Changesets CLI v2 must be pinned in the workspace'
+);
+assert.equal(rootPackage.scripts.changeset, 'changeset', 'root package must expose the Changesets CLI');
+assert.equal(
+	rootPackage.scripts['version-packages'],
+	'changeset version',
+	'root package must expose package versioning through Changesets'
+);
+
+const changesetsConfig = readJson('.changeset/config.json');
+assert.equal(changesetsConfig.access, 'public', 'Changesets must publish public packages');
+assert.equal(changesetsConfig.baseBranch, 'main', 'Changesets must compare changes against main');
+assert.equal(
+	changesetsConfig.updateInternalDependencies,
+	'patch',
+	'Changesets must update internal package dependencies for patch releases'
+);
+
+const prereleaseConfig = readJson('.changeset/pre.json');
+assert.equal(prereleaseConfig.mode, 'pre', 'Changesets must remain in prerelease mode before BBP v1');
+assert.equal(prereleaseConfig.tag, 'alpha', 'Changesets prereleases must use the alpha tag');
 
 const pagesConfig = readFileSync(resolve(root, 'wrangler.jsonc'), 'utf8');
 assert.match(pagesConfig, /"name": "brightblur-protocol"/);
