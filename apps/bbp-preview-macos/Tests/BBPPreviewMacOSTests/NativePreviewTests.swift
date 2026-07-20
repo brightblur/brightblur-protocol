@@ -88,6 +88,30 @@ final class NativePreviewTests: XCTestCase {
 		] + framed
 	}
 
+	private func crc32(_ bytes: [UInt8]) -> UInt32 {
+		var crc = UInt32.max
+		for byte in bytes {
+			crc ^= UInt32(byte)
+			for _ in 0..<8 {
+				crc = crc & 1 == 1 ? (crc >> 1) ^ 0xedb8_8320 : crc >> 1
+			}
+		}
+		return crc ^ UInt32.max
+	}
+
+	private func pngChunk(_ type: String, _ payload: [UInt8]) -> [UInt8] {
+		let typeBytes = Array(type.utf8)
+		let length = UInt32(payload.count)
+		let checksum = crc32(typeBytes + payload)
+		return [
+			UInt8(truncatingIfNeeded: length >> 24), UInt8(truncatingIfNeeded: length >> 16),
+			UInt8(truncatingIfNeeded: length >> 8), UInt8(truncatingIfNeeded: length)
+		] + typeBytes + payload + [
+			UInt8(truncatingIfNeeded: checksum >> 24), UInt8(truncatingIfNeeded: checksum >> 16),
+			UInt8(truncatingIfNeeded: checksum >> 8), UInt8(truncatingIfNeeded: checksum)
+		]
+	}
+
 	private func solidImage(width: Int, height: Int, red: UInt8, green: UInt8, blue: UInt8) throws -> NSImage {
 		let representation = try XCTUnwrap(NSBitmapImageRep(
 			bitmapDataPlanes: nil,
@@ -240,6 +264,18 @@ final class NativePreviewTests: XCTestCase {
 		let first = jpegFragment(sequence: 0, count: 2, payload: Array(binding[..<midpoint]))
 		let second = jpegFragment(sequence: 1, count: 2, payload: Array(binding[midpoint...]))
 		let container = Data([0xff, 0xd8] + first + first + second + [0xff, 0xd9])
+
+		let inspection = try NativeBbpReader.inspect(container)
+
+		XCTAssertFalse(inspection.isBbp)
+	}
+
+	func testNativeReaderRejectsPngBindingsWithInvalidCrc() throws {
+		let payload = [0xa2, 0x61, 0x76, 0x01, 0x68] + Array("entities".utf8) + [0x80]
+		var binding = pngChunk("bBPj", superbox(withCbor: payload))
+		binding[binding.count - 1] ^= 0xff
+		let signature: [UInt8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+		let container = Data(signature + binding + pngChunk("IEND", []))
 
 		let inspection = try NativeBbpReader.inspect(container)
 

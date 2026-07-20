@@ -108,6 +108,23 @@ describe('BBP carrier bindings', () => {
 		expect(extractBbpPayload(duplicated)).toBeNull();
 	});
 
+	it('rejects PNG bindings with an invalid chunk CRC', () => {
+		const extended = embedBbpPayload(pngFixture(), payload);
+		const marker = new TextEncoder().encode('bBPj');
+		const typeOffset = extended.findIndex((byte, index) =>
+			byte === marker[0] && extended.slice(index, index + marker.length).every((value, part) => value === marker[part])
+		);
+		expect(typeOffset).toBeGreaterThan(0);
+		const lengthOffset = typeOffset - 4;
+		const length = (extended[lengthOffset] << 24) | (extended[lengthOffset + 1] << 16) |
+			(extended[lengthOffset + 2] << 8) | extended[lengthOffset + 3];
+		const corrupted = extended.slice();
+		corrupted[typeOffset + 4 + length] ^= 0xff;
+
+		expect(detectBbpCarrier(corrupted)).toBeNull();
+		expect(extractBbpPayload(corrupted)).toBeNull();
+	});
+
 	it('promotes simple WebP to extended WebP when adding BBP metadata', () => {
 		const extended = embedBbpPayload(webpFixture(), payload);
 
